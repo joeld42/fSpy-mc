@@ -19,6 +19,7 @@
 import * as React from 'react'
 import Point2D from '../../solver/point-2d'
 import { Circle, Group } from 'react-konva'
+import { KonvaEventObject } from 'konva/lib/Node'
 import ControlPolyline from './control-polyline'
 import MathUtil from '../../solver/math-util'
 
@@ -32,29 +33,18 @@ interface ControlPointProps {
   onControlPointDrag(absolutePosition: Point2D): void
 }
 
-interface ControlPointState {
-  isDragging: boolean
-  dragPosition: Point2D
-  previousDragPosition: Point2D
-  dragDamping: number
-}
-
-export default class ControlPoint extends React.Component<ControlPointProps, ControlPointState> {
+export default class ControlPoint extends React.Component<ControlPointProps> {
 
   readonly HIT_RADIUS = 8
   readonly RADIUS = 3
   readonly SHIFT_DRAG_DAMING = 0.1
 
-  constructor(props: ControlPointProps) {
-    super(props)
-
-    this.state = {
-      isDragging: false,
-      dragPosition: { x: 0, y: 0 },
-      previousDragPosition: { x: 0, y: 0 },
-      dragDamping: 1
-    }
-  }
+  // Drag tracking. Not React state: it is only read in the event handlers,
+  // and must be up to date for the very next drag event (React batches
+  // state updates, so this.state could lag behind)
+  private dragPosition: Point2D = { x: 0, y: 0 }
+  private previousDragPosition: Point2D = { x: 0, y: 0 }
+  private dragDamping = 1
 
   componentDidMount() {
     document.addEventListener('keydown', this.handleKeyDown)
@@ -68,19 +58,13 @@ export default class ControlPoint extends React.Component<ControlPointProps, Con
 
   handleKeyDown = (event: KeyboardEvent) => {
     if (event.key == 'Shift') {
-      this.setState({
-        ...this.state,
-        dragDamping: this.SHIFT_DRAG_DAMING
-      })
+      this.dragDamping = this.SHIFT_DRAG_DAMING
     }
   }
 
   handleKeyUp = (event: KeyboardEvent) => {
     if (event.key == 'Shift') {
-      this.setState({
-        ...this.state,
-        dragDamping: 1
-      })
+      this.dragDamping = 1
     }
   }
 
@@ -96,38 +80,27 @@ export default class ControlPoint extends React.Component<ControlPointProps, Con
           radius={this.HIT_RADIUS}
           x={this.props.absolutePosition.x}
           y={this.props.absolutePosition.y}
-          onDragStart={(event: any) => {
-            this.setState({
-              ...this.state,
-              isDragging: true,
-              dragPosition: { x: event.target.x(), y: event.target.y() },
-              previousDragPosition: { x: event.target.x(), y: event.target.y() }
-            })
+          onDragStart={(event: KonvaEventObject<DragEvent>) => {
+            const position = { x: event.target.x(), y: event.target.y() }
+            this.dragPosition = position
+            this.previousDragPosition = position
             this.onDragPositionChanged()
           }}
-          onDragMove={(event: any) => {
+          onDragMove={(event: KonvaEventObject<DragEvent>) => {
             // Compute the drag delta
-            const dx = event.target.x() - this.state.previousDragPosition.x
-            const dy = event.target.y() - this.state.previousDragPosition.y
+            const dx = event.target.x() - this.previousDragPosition.x
+            const dy = event.target.y() - this.previousDragPosition.y
             // Compute the new drag position by adding the delta multiplied
             // by the damping factor
-            const newDragPosition = {
-              x: this.state.dragPosition.x + this.state.dragDamping * dx,
-              y: this.state.dragPosition.y + this.state.dragDamping * dy
+            this.dragPosition = {
+              x: this.dragPosition.x + this.dragDamping * dx,
+              y: this.dragPosition.y + this.dragDamping * dy
             }
-            this.setState({
-              ...this.state,
-              dragPosition: newDragPosition,
-              previousDragPosition: { x: event.target.x(), y: event.target.y() }
-            })
+            this.previousDragPosition = { x: event.target.x(), y: event.target.y() }
             this.onDragPositionChanged()
           }}
-          onDragEnd={(event: any) => {
-            this.setState({
-              ...this.state,
-              previousDragPosition: { x: event.target.x(), y: event.target.y() },
-              isDragging: false
-            })
+          onDragEnd={(event: KonvaEventObject<DragEvent>) => {
+            this.previousDragPosition = { x: event.target.x(), y: event.target.y() }
             this.onDragPositionChanged()
           }}
         />
@@ -172,6 +145,6 @@ export default class ControlPoint extends React.Component<ControlPointProps, Con
   }
 
   private onDragPositionChanged() {
-    this.props.onControlPointDrag(this.state.dragPosition)
+    this.props.onControlPointDrag(this.dragPosition)
   }
 }

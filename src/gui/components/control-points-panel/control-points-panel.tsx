@@ -18,7 +18,6 @@
 
 import * as React from 'react'
 import { Stage, Layer, Group } from 'react-konva'
-import Measure, { ContentRect } from 'react-measure'
 import Point2D from '../../solver/point-2d'
 import AABB from '../../solver/aabb'
 import { ControlPointsContainerCallbacks } from '../../containers/control-points-container'
@@ -82,33 +81,49 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
     }
   }
 
+  private imagePanelRef = React.createRef<HTMLDivElement>()
+  private resizeObserver: ResizeObserver | null = null
+
   componentDidMount() {
-    document.addEventListener('mouseup', (_) => {
-      this.setState({
-        ...this.state,
-        isDraggingControlPoint: false
+    document.addEventListener('mouseup', this.handleMouseUp)
+    document.addEventListener('keydown', this.handleKeyDown)
+    document.addEventListener('keyup', this.handleKeyUp)
+
+    // Keep the Konva stage the same size as the image panel
+    const imagePanel = this.imagePanelRef.current
+    if (imagePanel) {
+      this.resizeObserver = new ResizeObserver(() => {
+        const bounds = imagePanel.getBoundingClientRect()
+        if (bounds.width !== this.state.width || bounds.height !== this.state.height) {
+          this.setState({ width: bounds.width, height: bounds.height })
+        }
       })
-    })
-    document.addEventListener('keydown', (event) => {
-      if (event.key == 'Shift') {
-        this.setState({
-          ...this.state,
-          shiftIsDown: true
-        })
-      }
-    })
-    document.addEventListener('keyup', (event) => {
-      if (event.key == 'Shift') {
-        this.setState({
-          ...this.state,
-          shiftIsDown: false
-        })
-      }
-    })
+      this.resizeObserver.observe(imagePanel)
+    }
   }
 
   componentWillUnmount() {
-    //
+    document.removeEventListener('mouseup', this.handleMouseUp)
+    document.removeEventListener('keydown', this.handleKeyDown)
+    document.removeEventListener('keyup', this.handleKeyUp)
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = null
+  }
+
+  private handleMouseUp = () => {
+    this.setState({ isDraggingControlPoint: false })
+  }
+
+  private handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key == 'Shift') {
+      this.setState({ shiftIsDown: true })
+    }
+  }
+
+  private handleKeyUp = (event: KeyboardEvent) => {
+    if (event.key == 'Shift') {
+      this.setState({ shiftIsDown: false })
+    }
   }
 
   render() {
@@ -120,28 +135,9 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
     let is1VPMode = this.props.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint
     return (
       <div id='center-panel'>
-        <Measure
-          client
-          bounds
-          offset
-          onResize={(contentRect: ContentRect) => {
-            let newWidth = contentRect.bounds !== undefined ? contentRect.bounds.width : undefined
-            let newHeight = contentRect.bounds !== undefined ? contentRect.bounds.height : undefined
-            this.setState({
-              ...this.state,
-              width: newWidth,
-              height: newHeight
-            })
-          }}
-        >
-          {({ measureRef }) => {
-            return (<div id='image-panel' ref={measureRef} >
-              {hasImage ? this.renderImageAndControlPoints(width, height, is1VPMode) : null }
-            </div>
-            )
-          }
-          }
-        </Measure>
+        <div id='image-panel' ref={this.imagePanelRef}>
+          {hasImage ? this.renderImageAndControlPoints(width, height, is1VPMode) : null}
+        </div>
       </div>
     )
   }
@@ -170,7 +166,6 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
       }
 
       this.setState({
-        ...this.state,
         isDraggingControlPoint: true,
         magnifyingGlassPosition: magnifyingGlassPosition
       })

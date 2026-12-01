@@ -16,7 +16,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import * as React from 'react'
 import Point2D from '../../solver/point-2d'
 import { Axis } from '../../types/calibration-settings'
 import { Group, Line } from 'react-konva'

@@ -17,7 +17,6 @@
  */
 
 import { combineReducers } from 'redux'
-import { StoreState } from '../types/store-state'
 import { calibrationSettingsBase } from './calibration-settings-base'
 import { calibrationSettings1VP } from './calibration-settings-1-vp'
 import { calibrationSettings2VP } from './calibration-settings-2-vp'
@@ -30,7 +29,7 @@ import { globalSettings } from './global-settings'
 import { imageState } from './image-state'
 import { uiState } from './ui-state'
 
-const rootReducer = combineReducers<StoreState>({
+const rootReducer = combineReducers({
   globalSettings,
   calibrationSettingsBase,
   calibrationSettings1VP,

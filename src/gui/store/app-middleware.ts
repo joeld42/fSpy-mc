@@ -16,20 +16,21 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { Middleware } from 'redux'
+import { Middleware, Action } from 'redux'
 import { StoreState } from '../types/store-state'
 import { actionTypesTriggeringRecalculation, recalculateCalibrationResult, actionTypesSettingNeedsSaveFlag, setProjectHasUnsavedChanges } from '../actions'
 import store from './store'
 
 // Middleware for requesting calibration result recalculation for
 // action types matching a set of given types
-export const appMiddleware: Middleware<{}, StoreState> = _ => next => action => {
+export const appMiddleware: Middleware<{}, StoreState> = _ => next => (action) => {
+  const { type } = action as Action<string>
 
-  if (actionTypesTriggeringRecalculation.indexOf(action.type) >= 0) {
+  if (actionTypesTriggeringRecalculation.indexOf(type as any) >= 0) {
     store.dispatch<any>(recalculateCalibrationResult())
   }
 
-  if (actionTypesSettingNeedsSaveFlag.indexOf(action.type) >= 0) {
+  if (actionTypesSettingNeedsSaveFlag.indexOf(type as any) >= 0) {
     setTimeout(() => {
       store.dispatch(setProjectHasUnsavedChanges())
     })
