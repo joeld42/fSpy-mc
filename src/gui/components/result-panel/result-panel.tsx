@@ -34,6 +34,7 @@ import Checkbox from '../settings-panel/checkbox'
 import Solver from '../../solver/solver'
 import strings from '../../strings/strings'
 import CameraSelectorContainer from '../../containers/camera-selector-container'
+import AlignmentSummaryContainer from '../../containers/alignment-summary-container'
 
 interface ResultPanelProps {
   globalSettings: GlobalSettings
@@ -63,6 +64,7 @@ export default class ResultPanel extends React.PureComponent<ResultPanelProps> {
     return (
       <div>
         <div id='panel-container'>
+          <AlignmentSummaryContainer />
           {this.renderErrors()}
           {this.renderCameraParameters()}
           {this.renderCameraSection()}

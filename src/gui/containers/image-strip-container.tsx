@@ -25,10 +25,15 @@ import { ImageDocument } from '../types/image-document'
 import { RequestAddImagesMessage } from '../ipc-messages'
 import { cameraForImage } from '../store/selectors'
 import { structurallyEqual } from '../store/structurally-equal'
+import { alignmentDescription } from '../store/alignment-summary'
 
 function stripItem(state: StoreState, image: ImageDocument): ImageStripItem {
-  const { errors, cameraParameters } = image.solverResult
-  const messages = errors.length > 0 ? [...errors] : []
+  const { errors, warnings, cameraParameters } = image.solverResult
+  const messages = [...errors, ...warnings]
+  const alignment = alignmentDescription(state, image.id)
+  if (alignment) {
+    messages.unshift(alignment)
+  }
   const markerNames = state.markers.filter(marker => image.markerPositions[marker.id]).map(marker => marker.name)
   if (markerNames.length > 0) {
     messages.unshift('Markers: ' + markerNames.join(', '))
@@ -40,7 +45,11 @@ function stripItem(state: StoreState, image: ImageDocument): ImageStripItem {
     id: image.id,
     url: image.image.url,
     fileName: image.fileName,
-    status: errors.length > 0 ? 'error' : (cameraParameters ? 'solved' : 'pending'),
+    status: errors.length > 0
+      ? 'error'
+      : !cameraParameters
+          ? 'pending'
+          : (warnings.length > 0 || state.alignment.images[image.id]?.status === 'unaligned' ? 'warning' : 'solved'),
     statusMessage: messages.length > 0 ? messages.join('\n') : null
   }
 }

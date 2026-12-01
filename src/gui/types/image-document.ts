@@ -55,4 +55,10 @@ export interface ImageDocument extends ImageDocumentSlices {
   image: ImageState
   /** Where markers (StoreState.markers) are in this image, relative image coordinates. Absent = not placed */
   markerPositions: { [markerId: string]: ControlPointState }
+  /**
+   * Whether the origin is visible in this image. The origin is the point at
+   * (0, 0, 0), the same physical point in every image it's placed in. Its
+   * position is controlPointsStateBase.origin
+   */
+  originIsPlaced: boolean
 }

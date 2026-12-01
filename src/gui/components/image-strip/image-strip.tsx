@@ -23,7 +23,8 @@ export interface ImageStripItem {
   url: string | null
   fileName: string | null
   /** 'pending' until the solver has run */
-  status: 'solved' | 'error' | 'pending'
+  /** solved: green, warning: orange (e.g. not aligned with the other images), error: red */
+  status: 'solved' | 'warning' | 'error' | 'pending'
   /** Tooltip detail, e.g. the solver error */
   statusMessage: string | null
 }
@@ -62,7 +63,7 @@ export default function ImageStrip(props: ImageStripProps) {
               ? (
                   <span
                     className='image-strip-status'
-                    style={{ backgroundColor: item.status === 'solved' ? Palette.green : Palette.red }}
+                    style={{ backgroundColor: item.status === 'solved' ? Palette.green : (item.status === 'warning' ? Palette.orange : Palette.red) }}
                   />
                 )
               : null}

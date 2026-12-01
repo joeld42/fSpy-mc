@@ -18,7 +18,9 @@
 
 import { StoreState } from '../types/store-state'
 import { ImageDocument } from '../types/image-document'
-import { ActionTypes, AppAction } from '../actions'
+import { ActionTypes, AppAction, setOrigin } from '../actions'
+import { emptyAlignment } from '../types/store-state'
+import { ControlPointState } from '../types/control-points-state'
 import { calibrationSettingsBase } from './calibration-settings-base'
 import { calibrationSettings1VP } from './calibration-settings-1-vp'
 import { calibrationSettings2VP } from './calibration-settings-2-vp'
@@ -58,7 +60,9 @@ function imageDocument(doc: ImageDocument, action: AppAction): ImageDocument {
 // View settings that are kept the same for all images
 const actionsAppliedToAllImages = new Set<ActionTypes>([
   ActionTypes.SET_IMAGE_OPACITY,
-  ActionTypes.SET_OVERLAY_3D_GUIDE
+  ActionTypes.SET_OVERLAY_3D_GUIDE,
+  // The project has one unit: images are measured in the same world
+  ActionTypes.SET_REFERENCE_DISTANCE_UNIT
 ])
 
 // Settings stored in the active image's camera, see reducers/camera-config.ts
@@ -70,17 +74,17 @@ const cameraSettingActions = new Set<ActionTypes>([
   ActionTypes.SET_PRINCIPAL_POINT
 ])
 
-type ProjectState = Pick<StoreState, 'images' | 'activeImageId' | 'cameras' | 'cameraSolveInfo' | 'markers'>
+type ProjectState = Pick<StoreState, 'images' | 'activeImageId' | 'cameras' | 'cameraSolveInfo' | 'markers' | 'alignment'>
 
 function project(state: StoreState, action: AppAction): ProjectState {
-  const { images, activeImageId, cameras, cameraSolveInfo, markers } = state
-  const unchanged: ProjectState = { images, activeImageId, cameras, cameraSolveInfo, markers }
+  const { images, activeImageId, cameras, cameraSolveInfo, markers, alignment } = state
+  const unchanged: ProjectState = { images, activeImageId, cameras, cameraSolveInfo, markers, alignment }
   const active = images.find(image => image.id === activeImageId) ?? null
   const activeCamera = active ? (cameras.find(camera => camera.id === active.cameraId) ?? null) : null
 
   switch (action.type) {
     case ActionTypes.LOAD_DEFAULT_STATE:
-      return { images: [], activeImageId: null, cameras: [], cameraSolveInfo: {}, markers: [] }
+      return { images: [], activeImageId: null, cameras: [], cameraSolveInfo: {}, markers: [], alignment: emptyAlignment }
     case ActionTypes.LOAD_PROJECT:
       return {
         images: action.images,
@@ -89,7 +93,8 @@ function project(state: StoreState, action: AppAction): ProjectState {
           : (action.images[0]?.id ?? null),
         cameras: action.cameras,
         cameraSolveInfo: {},
-        markers: action.markers
+        markers: action.markers,
+        alignment: emptyAlignment
       }
     case ActionTypes.ADD_IMAGE: {
       // New images use the active image's camera, or a new default camera
@@ -126,7 +131,8 @@ function project(state: StoreState, action: AppAction): ProjectState {
           const result = action.results[image.id]
           return result ? { ...image, solverResult: result } : image
         }),
-        cameraSolveInfo: action.cameraSolveInfo
+        cameraSolveInfo: action.cameraSolveInfo,
+        alignment: action.alignment
       }
     case ActionTypes.ADD_CAMERA: {
       if (!active) {
@@ -184,7 +190,23 @@ function project(state: StoreState, action: AppAction): ProjectState {
       if (!active || active.markerPositions[action.markerId] || !markers.some(m => m.id === action.markerId)) {
         return unchanged
       }
-      return { ...unchanged, images: images.map(image => image === active ? withMarkerPlaced(image, action.markerId) : image) }
+      return { ...unchanged, images: images.map(image => image === active ? withMarkerPlaced(image, action.markerId, action.position) : image) }
+    case ActionTypes.SET_ORIGIN_PLACED:
+      if (!active || active.originIsPlaced === action.placed) {
+        return unchanged
+      }
+      return {
+        ...unchanged,
+        images: images.map(image => image !== active
+          ? image
+          : {
+              ...image,
+              originIsPlaced: action.placed,
+              controlPointsStateBase: action.placed && action.position
+                ? controlPointsStateBase(image.controlPointsStateBase, setOrigin(action.position))
+                : image.controlPointsStateBase
+            })
+      }
     case ActionTypes.UNPLACE_MARKER:
       return active
         ? { ...unchanged, images: images.map(image => image === active ? withoutMarker(image, action.markerId) : image) }
@@ -229,8 +251,8 @@ function project(state: StoreState, action: AppAction): ProjectState {
   return changed ? { ...unchanged, images: updated } : unchanged
 }
 
-function withMarkerPlaced(image: ImageDocument, markerId: string): ImageDocument {
-  const position = freeMarkerPosition(Object.values(image.markerPositions))
+function withMarkerPlaced(image: ImageDocument, markerId: string, at?: ControlPointState): ImageDocument {
+  const position = at ?? freeMarkerPosition(Object.values(image.markerPositions))
   return { ...image, markerPositions: { ...image.markerPositions, [markerId]: position } }
 }
 
@@ -250,6 +272,7 @@ export default function rootReducer(state: StoreState | undefined, action: AppAc
       cameras: [],
       cameraSolveInfo: {},
       markers: [],
+      alignment: emptyAlignment,
       resultDisplaySettings: resultDisplaySettings(undefined, action),
       uiState: uiState(undefined, action)
     }

@@ -103,6 +103,7 @@ describe('shared focal length solve', () => {
       cameraId: camera.id,
       fileName: null,
       markerPositions: {},
+      originIsPlaced: true,
       image: { width: saved.cameraParameters!.imageWidth, height: saved.cameraParameters!.imageHeight, url: null, data: null },
       solverResult: { errors: [], warnings: [], cameraParameters: null }
     }
@@ -127,7 +128,8 @@ describe('shared focal length solve', () => {
     expect(cameraSolveInfo[camera.id].sourceImageIds).toEqual(['a', 'b'])
     for (const id of ['a', 'b']) {
       expect(results[id].errors).toEqual([])
-      expect(results[id].warnings).toEqual([])
+      // (Not aligned with each other, since they share no markers: not what this test is about)
+      expect(results[id].warnings.filter(w => !/Not aligned/.test(w))).toEqual([])
       expect(results[id].cameraParameters!.relativeFocalLength).toBeCloseTo(perImage.relativeFocalLength, 10)
     }
   })

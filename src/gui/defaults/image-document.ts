@@ -130,7 +130,7 @@ export function createImageDocument(
     }))
   }
   // Marker positions are specific to each photo, so they're never copied
-  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, ...slices }
+  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, originIsPlaced: true, ...slices }
 }
 
 /**
@@ -143,5 +143,6 @@ export const emptyImageDocument: ImageDocument = {
   fileName: null,
   image: defaultImageState,
   markerPositions: {},
+  originIsPlaced: true,
   ...defaultImageDocumentSlices()
 }

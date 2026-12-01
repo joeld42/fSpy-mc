@@ -44,6 +44,9 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
   "markers": [                    // points marking the same physical point in several images
     { "id": "c09d…", "name": "Door corner", "color": "#E040FB" }
   ],
+  "markerWorldPositions": {       // solved 3D positions, world coordinates (same system as the cameras)
+    "c09d…": [1.25, -0.4, 0.9]    // only markers placed in at least two aligned images
+  },
   "images": [
     {
       "id": "1b0e…",              // stable unique id
@@ -52,6 +55,8 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
       "markerPositions": {        // where markers are in this image; markers not placed in it are absent
         "c09d…": { "x": 0.42, "y": 0.61 }
       },
+      "originIsPlaced": true,     // whether the origin (controlPointsStateBase.origin) is visible in this image
+      "alignmentStatus": "aligned", // how the camera was positioned, see below
       "imageWidth": 5184,         // pixels, or null if the image data is missing
       "imageHeight": 3456,
       "cameraParameters": { },    // the solved camera, or null if the image could not be solved
@@ -72,7 +77,18 @@ Each image's settings are stored with its camera's settings merged in (`calibrat
 
 Marker positions, like all control point positions in the file, are relative image coordinates: `x` and `y` go from 0 to 1 across the image's width and height, with the origin at the top left corner.
 
-`cameraParameters` has the same shape as in version 1. Note that each image is currently solved independently, so each image's camera is placed relative to that image's own origin and reference distance.
+`cameraParameters` has the same shape as in version 1.
+
+### Camera positions and alignment
+
+With more than one image, the cameras are positioned in one shared world coordinate system: the world origin is the origin point (the same physical point in every image it's placed in), and the scale comes from the reference distance of one (or more) images. Each camera's rotation comes from its own vanishing points; its position is solved from the origin and the markers shared with other images. `cameraParameters.cameraTransform` and `viewTransform` are in this shared system.
+
+`alignmentStatus` says how each image's camera was positioned:
+
+* `reference` - from its own origin and reference distance (these images set the scale). Without any reference distance in the project, the first image with the origin placed sets an arbitrary scale, like fSpy does for a single image
+* `aligned` - from points shared with other aligned images
+* `unaligned` - not enough shared points. The camera is positioned as if the image were on its own: relative to its origin, assumed to be the same physical point as in the other images, and its reference distance if it has one
+* `unsolved` - the image itself could not be solved (`cameraParameters` is null)
 
 ## Version 1
 

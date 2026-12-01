@@ -20,7 +20,7 @@ import { CalibrationMode, Overlay3DGuide } from '../types/global-settings'
 import { ControlPointPairIndex } from '../types/control-points-state'
 import { PrincipalPointMode1VP, PrincipalPointMode2VP, Axis, ReferenceDistanceUnit } from '../types/calibration-settings'
 import Point2D from '../solver/point-2d'
-import { StoreState } from '../types/store-state'
+import { StoreState, ProjectAlignment, emptyAlignment } from '../types/store-state'
 import { ThunkAction, ThunkDispatch } from 'redux-thunk'
 import { solveProject } from '../solver/project-solver'
 import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
@@ -64,6 +64,7 @@ export enum ActionTypes {
   UNPLACE_MARKER = 'UNPLACE_MARKER',
   MOVE_MARKER = 'MOVE_MARKER',
   SELECT_MARKER = 'SELECT_MARKER',
+  SET_ORIGIN_PLACED = 'SET_ORIGIN_PLACED',
 
   // Calibration settings actions
   SET_QUAD_MODE_ENABLED = 'SET_QUAD_MODE_ENABLED',
@@ -106,8 +107,8 @@ export function recalculateCalibrationResult(): ThunkAction<void, StoreState, vo
     // Solving is cheap, so all images are re-solved rather than tracking
     // which ones changed
     const state = getState()
-    const { results, cameraSolveInfo } = solveProject(state.images, state.cameras)
-    dispatch(setSolverResults(results, cameraSolveInfo))
+    const { results, cameraSolveInfo, alignment } = solveProject(state.images, state.cameras)
+    dispatch(setSolverResults(results, cameraSolveInfo, alignment))
   }
 }
 
@@ -325,14 +326,32 @@ export function renameMarker(markerId: string, name: string): RenameMarker {
   return { type: ActionTypes.RENAME_MARKER, markerId, name }
 }
 
-/** Places a marker in the active image, near the middle, and selects it */
+/**
+ * Places a marker in the active image and selects it. At the given position
+ * (e.g. where the other images predict it is), or else near the middle
+ */
 export interface PlaceMarker {
   type: ActionTypes.PLACE_MARKER
   markerId: string
+  position?: ControlPointState
 }
 
-export function placeMarker(markerId: string): PlaceMarker {
-  return { type: ActionTypes.PLACE_MARKER, markerId }
+export function placeMarker(markerId: string, position?: ControlPointState): PlaceMarker {
+  return { type: ActionTypes.PLACE_MARKER, markerId, position }
+}
+
+/**
+ * Sets whether the origin is visible in the active image. When placing it,
+ * an optional position (e.g. where the other images predict it is)
+ */
+export interface SetOriginPlaced {
+  type: ActionTypes.SET_ORIGIN_PLACED
+  placed: boolean
+  position?: ControlPointState
+}
+
+export function setOriginPlaced(placed: boolean, position?: ControlPointState): SetOriginPlaced {
+  return { type: ActionTypes.SET_ORIGIN_PLACED, placed, position }
 }
 
 /** Removes a marker from the active image (it stays in the project) */
@@ -667,16 +686,19 @@ export interface SetSolverResults {
   type: ActionTypes.SET_SOLVER_RESULTS,
   results: { [imageId: string]: SolverResult }
   cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
+  alignment: ProjectAlignment
 }
 
 export function setSolverResults(
   results: { [imageId: string]: SolverResult },
-  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo } = {}
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo } = {},
+  alignment: ProjectAlignment = emptyAlignment
 ): SetSolverResults {
   return {
     type: ActionTypes.SET_SOLVER_RESULTS,
     results,
-    cameraSolveInfo
+    cameraSolveInfo,
+    alignment
   }
 }
 
@@ -765,6 +787,7 @@ export type AppAction =
   UnplaceMarker |
   MoveMarker |
   SelectMarker |
+  SetOriginPlaced |
   SetQuadModeEnabled |
   SetPrincipalPointMode1VP |
   SetPrincipalPointMode2VP |
@@ -797,11 +820,18 @@ export const actionTypesTriggeringRecalculation: ActionTypes[] = [
   ActionTypes.LOAD_PROJECT,
 
   ActionTypes.ADD_IMAGE,
+  ActionTypes.REMOVE_IMAGE,
   ActionTypes.ADD_CAMERA,
   ActionTypes.REMOVE_CAMERA,
   ActionTypes.RENAME_CAMERA,
   ActionTypes.SET_IMAGE_CAMERA,
   ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE,
+  ActionTypes.ADD_MARKER,
+  ActionTypes.REMOVE_MARKER,
+  ActionTypes.PLACE_MARKER,
+  ActionTypes.UNPLACE_MARKER,
+  ActionTypes.MOVE_MARKER,
+  ActionTypes.SET_ORIGIN_PLACED,
   ActionTypes.SET_CALIBRATION_MODE,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
@@ -845,6 +875,7 @@ export const actionTypesSettingNeedsSaveFlag: ActionTypes[] = [
   ActionTypes.PLACE_MARKER,
   ActionTypes.UNPLACE_MARKER,
   ActionTypes.MOVE_MARKER,
+  ActionTypes.SET_ORIGIN_PLACED,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
   ActionTypes.SET_REFERENCE_DISTANCE,

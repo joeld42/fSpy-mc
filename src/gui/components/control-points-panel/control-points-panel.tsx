@@ -39,6 +39,8 @@ import MathUtil from '../../solver/math-util'
 import AABBOps from '../../solver/aabb-ops'
 import MagnifyingGlass from './magnifying-glass'
 import MarkerControl from './marker-control'
+import PredictedPoints, { PredictedPoint } from './predicted-points'
+import { ORIGIN_MARKER_ID } from '../../solver/alignment'
 import { Marker } from '../../types/marker'
 
 interface ControlPointsPanelState {
@@ -70,6 +72,10 @@ export interface ControlPointsPanelProps {
   markers: Marker[]
   markerPositions: { [markerId: string]: ControlPointState }
   selectedMarkerId: string | null
+  /** Whether the origin is visible in this image */
+  originIsPlaced: boolean
+  /** Where the alignment of the images puts the origin and markers in this image, relative coordinates */
+  predictedPositions: { [markerId: string]: ControlPointState }
 }
 
 export default class ControlPointsPanel extends React.Component<ControlPointsPanelProps, ControlPointsPanelState> {
@@ -263,8 +269,32 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
 
   // Drawn last, on top of the other controls
   private renderMarkers() {
+    const predicted = this.props.predictedPositions
+    const points: PredictedPoint[] = []
+    if (predicted[ORIGIN_MARKER_ID]) {
+      points.push({
+        id: ORIGIN_MARKER_ID,
+        name: 'Origin',
+        color: Palette.originColor,
+        predicted: this.rel2AbsPoint(predicted[ORIGIN_MARKER_ID]),
+        placed: this.props.originIsPlaced ? this.rel2AbsPoint(this.props.controlPointsStateBase.origin) : null
+      })
+    }
+    for (const marker of this.props.markers) {
+      if (predicted[marker.id]) {
+        const placed = this.props.markerPositions[marker.id]
+        points.push({
+          id: marker.id,
+          name: marker.name,
+          color: marker.color,
+          predicted: this.rel2AbsPoint(predicted[marker.id]),
+          placed: placed ? this.rel2AbsPoint(placed) : null
+        })
+      }
+    }
     return (
       <Group>
+        <PredictedPoints points={points} />
         {this.props.markers.map(marker => {
           const position = this.props.markerPositions[marker.id]
           if (!position) {
@@ -309,15 +339,19 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
             )
           }}
         />
-        <OriginControl
-          absolutePosition={this.rel2AbsPoint(this.props.controlPointsStateBase.origin)}
-          dragCallback={(absolutePosition: Point2D) => {
-            this.didDragControlPoint(absolutePosition)
-            this.props.callbacks.onOriginDrag(
-              this.abs2RelPoint(absolutePosition)
+        {this.props.originIsPlaced
+          ? (
+            <OriginControl
+              absolutePosition={this.rel2AbsPoint(this.props.controlPointsStateBase.origin)}
+              dragCallback={(absolutePosition: Point2D) => {
+                this.didDragControlPoint(absolutePosition)
+                this.props.callbacks.onOriginDrag(
+                  this.abs2RelPoint(absolutePosition)
+                )
+              }}
+            />
             )
-          }}
-        />
+          : null}
         {this.renderReferenceDistanceControl()}
       </Group>
     )

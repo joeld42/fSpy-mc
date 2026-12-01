@@ -45,12 +45,15 @@ export default class ProjectFile {
       resultDisplaySettings: state.resultDisplaySettings,
       cameras: state.cameras,
       markers: state.markers,
+      markerWorldPositions: state.alignment.markerWorldPositions,
       // Saved with the camera settings merged in
       images: state.images.map(stored => effectiveImage(state, stored)).map((image): SavedImage => ({
         id: image.id,
         cameraId: image.cameraId,
         fileName: image.fileName,
         markerPositions: image.markerPositions,
+        originIsPlaced: image.originIsPlaced,
+        alignmentStatus: state.alignment.images[image.id]?.status,
         imageWidth: image.image.width,
         imageHeight: image.image.height,
         globalSettings: image.globalSettings,
@@ -140,6 +143,14 @@ export default class ProjectFile {
       return
     }
 
+    // The project has one unit (older files could have one per image)
+    const unit = images[0]?.calibrationSettingsBase.referenceDistanceUnit
+    if (unit) {
+      images = images.map(image => image.calibrationSettingsBase.referenceDistanceUnit === unit
+        ? image
+        : { ...image, calibrationSettingsBase: { ...image.calibrationSettingsBase, referenceDistanceUnit: unit } })
+    }
+
     dispatch(loadProject(
       images,
       images[project.activeImageIndex]?.id ?? null,
@@ -212,6 +223,7 @@ export default class ProjectFile {
       id: saved.id || newImageId(),
       cameraId: saved.cameraId ?? '',
       markerPositions: saved.markerPositions ?? {},
+      originIsPlaced: saved.originIsPlaced ?? true,
       fileName: saved.fileName ?? null,
       image,
       globalSettings: saved.globalSettings,

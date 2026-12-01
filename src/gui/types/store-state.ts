@@ -21,6 +21,7 @@ import { ResultDisplaySettings } from './result-display-settings'
 import { ImageDocument } from './image-document'
 import { CameraConfig, CameraSolveInfo } from './camera-config'
 import { Marker } from './marker'
+import { AlignmentResult } from '../solver/alignment'
 
 export interface StoreState {
   /** The project's images, in display order */
@@ -33,6 +34,12 @@ export interface StoreState {
   cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
   /** Markers, in list order. Their positions are stored per image */
   markers: Marker[]
+  /** How the images are aligned with each other, from the solver */
+  alignment: ProjectAlignment
   resultDisplaySettings: ResultDisplaySettings
   uiState: UIState
 }
+
+export type ProjectAlignment = Pick<AlignmentResult, 'images' | 'markerWorldPositions' | 'predictedPositions' | 'scale'>
+
+export const emptyAlignment: ProjectAlignment = { images: {}, markerWorldPositions: {}, predictedPositions: {}, scale: 'none' }

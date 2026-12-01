@@ -35,6 +35,11 @@ export interface SavedProject {
   cameras?: CameraConfig[]
   /** Markers placed in the images. Missing in files saved before markers were added */
   markers?: Marker[]
+  /**
+   * Solved 3D positions of markers placed in at least two aligned images, in
+   * world coordinates (the same coordinate system as the cameras' transforms)
+   */
+  markerWorldPositions?: { [markerId: string]: [number, number, number] }
   /** images[i] belongs to the i:th image blob in the file */
   images: SavedImage[]
 }
@@ -64,6 +69,15 @@ export interface SavedImage {
    * placed in this image are absent
    */
   markerPositions?: { [markerId: string]: ControlPointState }
+  /** Whether the origin is visible in this image. Missing (= true) in older files */
+  originIsPlaced?: boolean
+  /**
+   * How this image's camera was positioned relative to the other images:
+   * "reference" (its origin and reference distance), "aligned" (points shared
+   * with other images), "unaligned" (not enough shared points: assumed to have
+   * the same origin as the others) or "unsolved"
+   */
+  alignmentStatus?: string
   /** The solved camera, or null if the image could not be solved */
   cameraParameters: CameraParameters | null
 }

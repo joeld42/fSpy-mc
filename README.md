@@ -52,6 +52,10 @@ Other useful commands
 * `yarn build` - production build to `out/`, and `yarn preview` to run it
 
 
+## Blender importer
+
+The `blender` folder contains the Blender add-on that imports fSpy projects, including multi-image projects with markers. See [blender/README.md](blender/README.md).
+
 ## Creating binaries for distribution
 
 To create executables for distribution, run

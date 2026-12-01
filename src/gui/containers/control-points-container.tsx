@@ -75,6 +75,8 @@ interface ControlPointsContainerProps {
   markers: Marker[]
   markerPositions: { [markerId: string]: ControlPointState }
   selectedMarkerId: string | null
+  originIsPlaced: boolean
+  predictedPositions: { [markerId: string]: ControlPointState }
 }
 
 class ControlPointsContainer extends React.Component<ControlPointsContainerProps & ControlPointsContainerCallbacks> {
@@ -95,10 +97,14 @@ class ControlPointsContainer extends React.Component<ControlPointsContainerProps
         markers={this.props.markers}
         markerPositions={this.props.markerPositions}
         selectedMarkerId={this.props.selectedMarkerId}
+        originIsPlaced={this.props.originIsPlaced}
+        predictedPositions={this.props.predictedPositions}
       />
     )
   }
 }
+
+const noPredictions = {}
 
 export function mapStateToProps(state: StoreState) {
   const image = activeImage(state)
@@ -115,7 +121,9 @@ export function mapStateToProps(state: StoreState) {
     applyImagePadding: state.uiState.sidePanelsAreVisible,
     markers: state.markers,
     markerPositions: image.markerPositions,
-    selectedMarkerId: state.uiState.selectedMarkerId
+    selectedMarkerId: state.uiState.selectedMarkerId,
+    originIsPlaced: image.originIsPlaced,
+    predictedPositions: state.alignment.predictedPositions[image.id] ?? noPredictions
   }
 }
 

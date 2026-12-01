@@ -29,6 +29,8 @@ export interface MarkerListItem {
 }
 
 export interface MarkersPanelProps {
+  /** The origin, listed first: a fixed marker at (0, 0, 0) */
+  origin: { isPlacedHere: boolean, imageNumbers: number[] }
   markers: MarkerListItem[]
   selectedMarkerId: string | null
   canAddMarkers: boolean
@@ -38,6 +40,7 @@ export interface MarkersPanelProps {
   onUnplaceMarker(markerId: string): void
   onRenameMarker(markerId: string, name: string): void
   onRemoveMarker(markerId: string): void
+  onSetOriginPlaced(placed: boolean): void
 }
 
 /**
@@ -59,6 +62,18 @@ export default function MarkersPanel(props: MarkersPanelProps) {
     <div>
       <div className='camera-selector-note' style={{ marginTop: 0, marginBottom: '6px' }}>
         Place a marker on the same physical point in each image where it's visible.
+        To align an image with the others, it needs the origin plus one shared marker, or three shared markers.
+      </div>
+      <div className={'marker-row' + (props.origin.isPlacedHere ? '' : ' not-placed')}>
+        <span className='marker-swatch' style={{ borderColor: 'white', backgroundColor: '#252B2E' }} />
+        <span className='marker-name' title='The origin, (0, 0, 0): the same physical point in every image it is placed in'>
+          Origin
+        </span>
+        <span className='marker-images'>{props.origin.imageNumbers.join(',')}</span>
+        {props.origin.isPlacedHere
+          ? <button className='marker-button' title='The origin is not visible in this image' onClick={() => props.onSetOriginPlaced(false)}>Unplace</button>
+          : <button className='marker-button' title='Place the origin in this image' disabled={!props.canAddMarkers} onClick={() => props.onSetOriginPlaced(true)}>Place</button>}
+        <span className='marker-delete' />
       </div>
       {props.markers.map(marker => {
         const isSelected = marker.id === props.selectedMarkerId

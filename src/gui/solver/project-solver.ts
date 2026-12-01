@@ -22,10 +22,13 @@ import { ImageDocument } from '../types/image-document'
 import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
 import { CalibrationMode } from '../types/global-settings'
 import { mergeCameraSettings, presetFocalLength } from '../store/effective-image'
+import { alignImages } from './alignment'
+import { ProjectAlignment } from '../types/store-state'
 
 export interface ProjectSolverResult {
   results: { [imageId: string]: SolverResult }
   cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
+  alignment: ProjectAlignment
 }
 
 // Warn when a shared focal length camera's per image estimates differ more than this
@@ -132,5 +135,21 @@ export function solveProject(images: ImageDocument[], cameras: CameraConfig[]): 
     }
   }
 
-  return { results, cameraSolveInfo }
+  // Position the cameras relative to each other (see alignment.ts)
+  const aligned = alignImages(images.map(image => ({
+    id: image.id,
+    result: results[image.id],
+    imageWidth: image.image.width,
+    imageHeight: image.image.height,
+    originIsPlaced: image.originIsPlaced,
+    origin: image.controlPointsStateBase.origin,
+    hasReferenceDistance: image.calibrationSettingsBase.referenceDistanceAxis !== null,
+    markerPositions: image.markerPositions
+  })))
+  const { images: imageAlignment, markerWorldPositions, predictedPositions, scale } = aligned
+  return {
+    results: aligned.results,
+    cameraSolveInfo,
+    alignment: { images: imageAlignment, markerWorldPositions, predictedPositions, scale }
+  }
 }

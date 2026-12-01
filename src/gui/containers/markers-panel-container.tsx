@@ -19,7 +19,9 @@
 import { connect } from 'react-redux'
 import { Dispatch } from 'redux'
 import { StoreState } from '../types/store-state'
-import { AppAction, addMarker, selectMarker, placeMarker, unplaceMarker, renameMarker, removeMarker } from '../actions'
+import { AppAction, addMarker, selectMarker, placeMarker, unplaceMarker, renameMarker, removeMarker, setOriginPlaced } from '../actions'
+import store from '../store/store'
+import { ORIGIN_MARKER_ID } from '../solver/alignment'
 import MarkersPanel, { MarkerListItem } from '../components/settings-panel/markers-panel'
 import { rawActiveImage } from '../store/selectors'
 import { structurallyEqual } from '../store/structurally-equal'
@@ -34,17 +36,30 @@ function mapStateToProps(state: StoreState) {
     imageNumbers: state.images.flatMap((image, index) => image.markerPositions[marker.id] ? [index + 1] : [])
   }))
   return {
+    origin: {
+      isPlacedHere: !!active?.originIsPlaced,
+      imageNumbers: state.images.flatMap((image, index) => image.originIsPlaced ? [index + 1] : [])
+    },
     markers,
     selectedMarkerId: state.uiState.selectedMarkerId,
     canAddMarkers: active !== null
   }
 }
 
+// Where the alignment predicts a point is in the active image, if inside it
+function predictedPosition(markerId: string) {
+  const state = store.getState()
+  const position = state.activeImageId ? state.alignment.predictedPositions[state.activeImageId]?.[markerId] : undefined
+  return position && position.x >= 0 && position.x <= 1 && position.y >= 0 && position.y <= 1 ? position : undefined
+}
+
 function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
   return {
     onAddMarker: () => dispatch(addMarker()),
     onSelectMarker: (markerId: string) => dispatch(selectMarker(markerId)),
-    onPlaceMarker: (markerId: string) => dispatch(placeMarker(markerId)),
+    // Place where the other images predict the point is, if they do
+    onPlaceMarker: (markerId: string) => dispatch(placeMarker(markerId, predictedPosition(markerId))),
+    onSetOriginPlaced: (placed: boolean) => dispatch(setOriginPlaced(placed, placed ? predictedPosition(ORIGIN_MARKER_ID) : undefined)),
     onUnplaceMarker: (markerId: string) => dispatch(unplaceMarker(markerId)),
     onRenameMarker: (markerId: string, name: string) => dispatch(renameMarker(markerId, name)),
     onRemoveMarker: (markerId: string) => dispatch(removeMarker(markerId))
