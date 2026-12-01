@@ -30,7 +30,8 @@ import { controlPointsState2VP } from './control-points-2-vp'
 import { resultDisplaySettings } from './result-display-settings'
 import { globalSettings } from './global-settings'
 import { uiState } from './ui-state'
-import { createImageDocument, createCameraConfig } from '../defaults/image-document'
+import { createImageDocument, createCameraConfig, createCameraFromExif } from '../defaults/image-document'
+import { exifCameraKey } from '../io/exif'
 import { cameraConfig } from './camera-config'
 import { createMarker, freeMarkerPosition } from './markers'
 import { CameraConfig, FocalLengthMode } from '../types/camera-config'
@@ -97,14 +98,33 @@ function project(state: StoreState, action: AppAction): ProjectState {
         alignment: emptyAlignment
       }
     case ActionTypes.ADD_IMAGE: {
-      // New images use the active image's camera, or a new default camera
+      // Photos with EXIF camera information use the camera created for that
+      // camera and lens, or a new one. Others use the active image's camera,
+      // or a new default camera
       let nextCameras = cameras
-      let camera: CameraConfig | undefined = activeCamera ?? cameras[0]
+      const exifKey = exifCameraKey(action.exif)
+      let camera: CameraConfig | undefined = exifKey ? cameras.find(c => c.exifKey === exifKey) : undefined
+      if (!camera && exifKey) {
+        // A camera from before cameras were matched by EXIF, whose photos are all from this camera and lens
+        const existing = cameras.find(c => {
+          const photos = images.filter(image => image.cameraId === c.id)
+          return !c.exifKey && photos.length > 0 && photos.every(image => exifCameraKey(image.exif) === exifKey)
+        })
+        if (existing) {
+          camera = { ...existing, exifKey }
+          nextCameras = cameras.map(c => c === existing ? camera! : c)
+        }
+      }
+      if (!camera && exifKey) {
+        camera = createCameraFromExif(action.exif!, exifKey, cameras, action.image.width, action.image.height)
+        nextCameras = [...cameras, camera]
+      }
+      camera = camera ?? activeCamera ?? cameras[0]
       if (!camera) {
         camera = createCameraConfig(cameras)
         nextCameras = [...cameras, camera]
       }
-      const added = createImageDocument(action.image, action.fileName, camera.id, active)
+      const added = { ...createImageDocument(action.image, action.fileName, camera.id, active), exif: action.exif }
       return { ...unchanged, images: [...images, added], activeImageId: added.id, cameras: nextCameras }
     }
     case ActionTypes.REMOVE_IMAGE: {

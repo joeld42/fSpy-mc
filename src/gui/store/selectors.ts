@@ -21,6 +21,8 @@ import { ImageDocument } from '../types/image-document'
 import { CameraConfig, FocalLengthMode } from '../types/camera-config'
 import { emptyImageDocument, defaultCameraConfig } from '../defaults/image-document'
 import { mergeCameraSettings } from './effective-image'
+import { exifRelativeFocalLength } from '../solver/project-solver'
+import Solver from '../solver/solver'
 
 /** The image being edited, as stored (without its camera's settings merged in) */
 export function rawActiveImage(state: StoreState): ImageDocument | null {
@@ -52,10 +54,22 @@ export function sharedFocalLength(state: StoreState, camera: CameraConfig): numb
 // the image or its camera changes
 const mergedImages = new WeakMap<ImageDocument, { camera: CameraConfig, focalLength: number | null, merged: ImageDocument }>()
 
+/**
+ * The focal length in mm an image uses instead of its own setting: its
+ * camera's shared focal length, or its photo's EXIF focal length
+ */
+export function fixedFocalLength(state: StoreState, image: ImageDocument, camera: CameraConfig): number | null {
+  if (camera.focalLengthMode === FocalLengthMode.FromExif) {
+    const relative = exifRelativeFocalLength(image, camera)
+    return relative !== null ? Solver.absoluteFocalLength(relative, camera.cameraData) : null
+  }
+  return sharedFocalLength(state, camera)
+}
+
 /** An image with its camera's settings merged in. Use this for display */
 export function effectiveImage(state: StoreState, image: ImageDocument): ImageDocument {
   const camera = cameraForImage(state, image)
-  const focalLength = sharedFocalLength(state, camera)
+  const focalLength = fixedFocalLength(state, image, camera)
   const cached = mergedImages.get(image)
   if (cached && cached.camera === camera && cached.focalLength === focalLength) {
     return cached.merged

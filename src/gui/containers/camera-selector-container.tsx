@@ -26,8 +26,46 @@ import {
 import CameraSelector, { SharedFocalLengthInfo } from '../components/common/camera-selector'
 import { activeCamera, imageNumbersForCamera, sharedFocalLength } from '../store/selectors'
 import { presetFocalLength } from '../store/effective-image'
-import { FocalLengthMode } from '../types/camera-config'
+import { FocalLengthMode, CameraConfig } from '../types/camera-config'
+import { exifRelativeFocalLength } from '../solver/project-solver'
+import { focalLength35mmFromRelative } from '../io/exif'
 import { structurallyEqual } from '../store/structurally-equal'
+
+/** What the camera's photos' EXIF focal lengths are, for display */
+function exifInfo(state: StoreState, camera: CameraConfig) {
+  const values: number[] = []
+  const missing: number[] = []
+  let needsSensorSize = false
+  state.images.forEach((image, index) => {
+    if (image.cameraId !== camera.id) {
+      return
+    }
+    const relative = exifRelativeFocalLength(image, camera)
+    if (relative === null || !image.image.width || !image.image.height) {
+      missing.push(index + 1)
+      return
+    }
+    values.push(image.exif?.focalLengthIn35mmFilm ?? focalLength35mmFromRelative(relative, image.image.width, image.image.height))
+    if (!image.exif?.focalLengthIn35mmFilm && !camera.cameraData.presetId) {
+      needsSensorSize = true
+    }
+  })
+  const format = (mm: number) => (+mm.toFixed(1)).toString()
+  const range = values.length === 0
+    ? null
+    : Math.min(...values) === Math.max(...values) ? format(values[0]) : `${format(Math.min(...values))}–${format(Math.max(...values))}`
+  const notes: string[] = []
+  if (missing.length > 0 && values.length > 0) {
+    notes.push(`${missing.length === 1 ? 'Image' : 'Images'} ${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no EXIF focal length: solved from ${missing.length === 1 ? 'its' : 'their'} lines.`)
+  }
+  if (needsSensorSize) {
+    notes.push('The EXIF has the focal length but not its 35 mm equivalent, so the sensor size below matters: set it if it\'s not right.')
+  }
+  return {
+    summary: range ? `From each photo's EXIF: ${range} mm (35 mm equivalent).` : 'None of this camera\'s photos have an EXIF focal length: they are solved from their lines.',
+    notes
+  }
+}
 
 function mapStateToProps(state: StoreState) {
   const camera = activeCamera(state)
@@ -45,7 +83,8 @@ function mapStateToProps(state: StoreState) {
     cameras: state.cameras,
     activeCamera: camera,
     imageNumbers: imageNumbersForCamera(state, camera.id),
-    sharedFocalLength: sharedInfo
+    sharedFocalLength: sharedInfo,
+    exifFocalLength: camera.focalLengthMode === FocalLengthMode.FromExif ? exifInfo(state, camera) : null
   }
 }
 

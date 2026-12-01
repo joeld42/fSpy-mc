@@ -25,6 +25,7 @@ import { ThunkAction, ThunkDispatch } from 'redux-thunk'
 import { solveProject } from '../solver/project-solver'
 import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
 import { Marker } from '../types/marker'
+import { ExifInfo } from '../io/exif'
 import { ControlPointState } from '../types/control-points-state'
 import { SolverResult } from '../solver/solver-result'
 import { ImageState } from '../types/image-state'
@@ -224,14 +225,19 @@ export interface AddImage {
   type: ActionTypes.ADD_IMAGE
   image: ImageState
   fileName: string | null
+  exif: ExifInfo | null
 }
 
-/** Adds an image to the project and makes it the active image */
-export function addImage(image: ImageState, fileName: string | null): AddImage {
+/**
+ * Adds an image to the project and makes it the active image. Photos with
+ * EXIF camera information get a camera for it (see reducers/root.ts)
+ */
+export function addImage(image: ImageState, fileName: string | null, exif: ExifInfo | null = null): AddImage {
   return {
     type: ActionTypes.ADD_IMAGE,
     image,
-    fileName
+    fileName,
+    exif
   }
 }
 

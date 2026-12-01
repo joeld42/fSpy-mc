@@ -37,8 +37,9 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
       "cameraData": { },          // sensor size / preset, same shape as in version 1
       "principalPointMode": "Default",  // "Default" | "Manual" | "FromThirdVanishingPoint"
       "principalPoint": { "x": 0.5, "y": 0.5 },  // relative image coordinates, for "Manual"
-      "focalLengthMode": "PerImage",    // "PerImage" | "Shared"
-      "sharedFocalLength": 24     // mm, used in "Shared" mode if it can't be estimated from the images
+      "focalLengthMode": "FromExif",    // "FromExif" | "PerImage" | "Shared"
+      "sharedFocalLength": 24,    // mm, used in "Shared" mode if it can't be estimated from the images
+      "exifKey": "Google|Pixel 10 Pro|…" // cameras created from photos' EXIF: which camera and lens, or absent
     }
   ],
   "markers": [                    // points marking the same physical point in several images
@@ -56,6 +57,12 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
         "c09d…": { "x": 0.42, "y": 0.61 }
       },
       "originIsPlaced": true,     // whether the origin (controlPointsStateBase.origin) is visible in this image
+      "exif": {                   // camera information from the photo's EXIF, or null. Fields may be absent
+        "make": "Google", "model": "Pixel 10 Pro", "lensModel": "Pixel 10 Pro back camera 2.02mm f/1.7",
+        "focalLength": 2.02,      // mm
+        "focalLengthIn35mmFilm": 12, // mm, 35 mm equivalent
+        "orientation": 1          // EXIF orientation: 1 = upright
+      },
       "alignmentStatus": "aligned", // how the camera was positioned, see below
       "imageWidth": 5184,         // pixels, or null if the image data is missing
       "imageHeight": 3456,
@@ -74,6 +81,8 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
 ```
 
 Each image's settings are stored with its camera's settings merged in (`calibrationSettingsBase.cameraData`, the principal point mode and position, and the 1VP focal length), so an image can be read on its own without looking up its camera.
+
+Focal length modes: `FromExif` uses each photo's EXIF focal length (its 35 mm equivalent if present, else the actual focal length with the camera's sensor size), falling back to solving from the vanishing point lines for photos without one; `PerImage` solves each image's focal length from its lines; `Shared` uses one focal length for all of the camera's images.
 
 Marker positions, like all control point positions in the file, are relative image coordinates: `x` and `y` go from 0 to 1 across the image's width and height, with the origin at the top left corner.
 

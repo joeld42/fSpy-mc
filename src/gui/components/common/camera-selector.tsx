@@ -38,6 +38,8 @@ export interface CameraSelectorProps {
   imageNumbers: number[]
   /** Set when the active camera is in shared focal length mode */
   sharedFocalLength: SharedFocalLengthInfo | null
+  /** Set when the active camera uses its photos' EXIF focal lengths: what they are, and notes */
+  exifFocalLength: { summary: string, notes: string[] } | null
   onSelectCamera(cameraId: string): void
   onAddCamera(): void
   onRemoveCamera(cameraId: string): void
@@ -123,6 +125,7 @@ export default function CameraSelector(props: CameraSelectorProps) {
         <div style={{ flexGrow: 1 }}>
           <Dropdown
             options={[
+              { id: FocalLengthMode.FromExif, value: FocalLengthMode.FromExif, title: 'From EXIF' },
               { id: FocalLengthMode.PerImage, value: FocalLengthMode.PerImage, title: 'Per image' },
               { id: FocalLengthMode.Shared, value: FocalLengthMode.Shared, title: 'Shared' }
             ]}
@@ -132,6 +135,13 @@ export default function CameraSelector(props: CameraSelectorProps) {
         </div>
       </div>
       {props.sharedFocalLength ? renderSharedFocalLength(props.sharedFocalLength, props.onSharedFocalLengthChange) : null}
+      {props.exifFocalLength
+        ? (
+            <div className='camera-selector-note'>
+              {[props.exifFocalLength.summary, ...props.exifFocalLength.notes].map((line, i) => <div key={i}>{line}</div>)}
+            </div>
+          )
+        : null}
     </div>
   )
 }

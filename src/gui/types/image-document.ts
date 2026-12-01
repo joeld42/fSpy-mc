@@ -22,6 +22,7 @@ import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP } 
 import { ImageState } from './image-state'
 import { SolverResult } from '../solver/solver-result'
 import { ControlPointState } from './control-points-state'
+import { ExifInfo } from '../io/exif'
 
 /**
  * The calibration state of one image in a project. This is what a whole
@@ -61,4 +62,6 @@ export interface ImageDocument extends ImageDocumentSlices {
    * position is controlPointsStateBase.origin
    */
   originIsPlaced: boolean
+  /** Camera information from the photo's EXIF metadata, if it has any */
+  exif: ExifInfo | null
 }

@@ -25,6 +25,7 @@ import { CalibrationMode, GlobalSettings, Overlay3DGuide } from '../types/global
 import { StoreState } from '../types/store-state'
 import { activeImage, activeCamera } from '../store/selectors'
 import { presetFocalLength } from '../store/effective-image'
+import { exifRelativeFocalLength } from '../solver/project-solver'
 import { FocalLengthMode } from '../types/camera-config'
 import { CalibrationSettings1VP, CalibrationSettings2VP, PrincipalPointMode1VP, PrincipalPointMode2VP, Axis, ReferenceDistanceUnit, CalibrationSettingsBase } from '../types/calibration-settings'
 
@@ -70,6 +71,8 @@ export function mapStateToProps(state: StoreState) {
     focalLengthIsLocked: presetFocalLength(camera) !== undefined || (
       camera.focalLengthMode === FocalLengthMode.Shared &&
       (state.cameraSolveInfo[camera.id]?.sourceImageIds.length ?? 0) > 0
+    ) || (
+      camera.focalLengthMode === FocalLengthMode.FromExif && image.exif !== null && exifRelativeFocalLength(image, camera) !== null
     ),
     globalSettings: image.globalSettings,
     calibrationSettingsBase: image.calibrationSettingsBase,

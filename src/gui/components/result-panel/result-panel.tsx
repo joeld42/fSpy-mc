@@ -33,6 +33,7 @@ import CoordinatesUtil, { ImageCoordinateFrame } from '../../solver/coordinates-
 import Checkbox from '../settings-panel/checkbox'
 import Solver from '../../solver/solver'
 import strings from '../../strings/strings'
+import { focalLength35mmFromRelative } from '../../io/exif'
 import CameraSelectorContainer from '../../containers/camera-selector-container'
 import AlignmentSummaryContainer from '../../containers/alignment-summary-container'
 
@@ -42,6 +43,8 @@ interface ResultPanelProps {
   solverResult: SolverResult
   resultDisplaySettings: ResultDisplaySettings
   image: ImageState
+  /** 35 mm equivalent focal length from the photo's EXIF, if known */
+  exifFocalLength35mm: number | null
   onCameraPresetChange(cameraPreset: string | null): void
   onSensorSizeChange(width: number | undefined, height: number | undefined): void
   onFieldOfViewDisplayFormatChanged(displayFormat: FieldOfViewFormat): void
@@ -307,7 +310,18 @@ export default class ResultPanel extends React.PureComponent<ResultPanelProps> {
           isSelected={displayFocalLength}
           onChange={ (enabled: boolean) => { this.props.onDisplayAbsoluteFocalLengthChanged(enabled) } }
         /></div>
-        { displayFocalLength ? <div style={{ marginTop: '5px' }}><TableRow value={absoluteFocalLength} title='Value (mm)' /></div> : null }
+        { displayFocalLength
+          ? (
+            <div style={{ marginTop: '5px' }}>
+              <TableRow value={absoluteFocalLength} title='Value (mm)' />
+              <TableRow
+                value={focalLength35mmFromRelative(cameraParameters.relativeFocalLength, cameraParameters.imageWidth, cameraParameters.imageHeight)}
+                title='35 mm eq.'
+              />
+              {this.props.exifFocalLength35mm !== null ? <TableRow value={this.props.exifFocalLength35mm} title='EXIF (35 eq.)' /> : null}
+            </div>
+            )
+          : null }
         { !proportionsMatch && displayFocalLength ? (<div style={{ marginTop: '5px' }}><BulletList
           messages={
             [ strings.imageSensorProportionsMismatch ]

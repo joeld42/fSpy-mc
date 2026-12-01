@@ -23,7 +23,12 @@ export enum FocalLengthMode {
   /** Each image has its own focal length (e.g. a zoom lens) */
   PerImage = 'PerImage',
   /** All images using the camera share one focal length (e.g. a prime lens) */
-  Shared = 'Shared'
+  Shared = 'Shared',
+  /**
+   * Each image uses the focal length from its photo's EXIF metadata. Images
+   * without it are solved from their lines, like PerImage
+   */
+  FromExif = 'FromExif'
 }
 
 /**
@@ -47,6 +52,11 @@ export interface CameraConfig {
    * camera's 2-vanishing-point images can be solved to estimate it
    */
   sharedFocalLength: number
+  /**
+   * For cameras created from a photo's EXIF metadata: identifies the camera
+   * and lens (see exifCameraKey), so later photos from it are assigned to it
+   */
+  exifKey?: string | null
 }
 
 /** Solver output for a camera in shared focal length mode */

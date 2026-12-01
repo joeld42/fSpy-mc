@@ -28,6 +28,7 @@ import { defaultImageState } from '../defaults/image-state'
 import { newImageId, cameraSettingsFromImage, defaultCameraName, newCameraId } from '../defaults/image-document'
 import { effectiveImage } from '../store/selectors'
 import { CameraConfig } from '../types/camera-config'
+import { readExif } from './exif'
 import { cameraPresets } from '../solver/camera-presets'
 import { ReferenceDistanceUnit } from '../types/calibration-settings'
 import { ImageDocument } from '../types/image-document'
@@ -53,6 +54,7 @@ export default class ProjectFile {
         fileName: image.fileName,
         markerPositions: image.markerPositions,
         originIsPlaced: image.originIsPlaced,
+        exif: image.exif,
         alignmentStatus: state.alignment.images[image.id]?.status,
         imageWidth: image.image.width,
         imageHeight: image.image.height,
@@ -224,6 +226,8 @@ export default class ProjectFile {
       cameraId: saved.cameraId ?? '',
       markerPositions: saved.markerPositions ?? {},
       originIsPlaced: saved.originIsPlaced ?? true,
+      // Older files don't have it: read it from the image data
+      exif: saved.exif !== undefined ? saved.exif : (image.data ? readExif(image.data) : null),
       fileName: saved.fileName ?? null,
       image,
       globalSettings: saved.globalSettings,

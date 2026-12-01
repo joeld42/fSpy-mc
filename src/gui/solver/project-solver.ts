@@ -16,19 +16,44 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import Solver from './solver'
+import Solver, { FixedFocalLengthSource } from './solver'
 import { SolverResult } from './solver-result'
 import { ImageDocument } from '../types/image-document'
 import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
 import { CalibrationMode } from '../types/global-settings'
 import { mergeCameraSettings, presetFocalLength } from '../store/effective-image'
 import { alignImages } from './alignment'
+import { relativeFocalLengthFrom35mm, focalLength35mmFromRelative } from '../io/exif'
 import { ProjectAlignment } from '../types/store-state'
 
 export interface ProjectSolverResult {
   results: { [imageId: string]: SolverResult }
   cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
   alignment: ProjectAlignment
+}
+
+// Warn when the focal length solved from the lines and the EXIF one differ more than this
+const MAX_EXIF_FOCAL_LENGTH_DIFFERENCE = 0.1
+
+/**
+ * fSpy's relative focal length from an image's EXIF data: from the 35 mm
+ * equivalent focal length if there is one (needs no sensor size), else
+ * from the actual focal length and the camera's sensor size. null if the
+ * EXIF has neither
+ */
+export function exifRelativeFocalLength(image: ImageDocument, camera: CameraConfig): number | null {
+  const { exif } = image
+  const { width, height } = image.image
+  if (!exif || !width || !height) {
+    return null
+  }
+  if (exif.focalLengthIn35mmFilm) {
+    return relativeFocalLengthFrom35mm(exif.focalLengthIn35mmFilm, width, height)
+  }
+  if (exif.focalLength) {
+    return Solver.relativeFocalLength(exif.focalLength, camera.cameraData)
+  }
+  return null
 }
 
 // Warn when a shared focal length camera's per image estimates differ more than this
@@ -38,7 +63,7 @@ const MAX_FOCAL_LENGTH_SPREAD = 0.05
  * Solves one image. imageWithCamera must have its camera settings merged
  * in (see mergeCameraSettings)
  */
-export function solveImage(imageWithCamera: ImageDocument, fixedRelativeFocalLength?: number): SolverResult {
+export function solveImage(imageWithCamera: ImageDocument, fixedRelativeFocalLength?: number, fixedFocalLengthSource?: FixedFocalLengthSource): SolverResult {
   const image = imageWithCamera
   if (image.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint) {
     return Solver.solve1VP(
@@ -55,7 +80,8 @@ export function solveImage(imageWithCamera: ImageDocument, fixedRelativeFocalLen
     image.controlPointsStateBase,
     image.controlPointsState2VP,
     image.image,
-    fixedRelativeFocalLength
+    fixedRelativeFocalLength,
+    fixedFocalLengthSource
   )
 }
 
@@ -72,10 +98,19 @@ export function solveProject(images: ImageDocument[], cameras: CameraConfig[]): 
   const results: { [imageId: string]: SolverResult } = {}
   const cameraSolveInfo: { [cameraId: string]: CameraSolveInfo } = {}
 
-  // Images with a per image focal length
+  // Images with a per image focal length: from their EXIF, or solved from their lines
   for (const image of images) {
     const camera = cameraOf(image)
-    if (!camera || camera.focalLengthMode !== FocalLengthMode.Shared) {
+    if (camera && camera.focalLengthMode === FocalLengthMode.FromExif) {
+      const relative = exifRelativeFocalLength(image, camera)
+      if (relative !== null) {
+        const millimeters = Solver.absoluteFocalLength(relative, camera.cameraData)
+        results[image.id] = solveImage(mergeCameraSettings(image, camera, millimeters), relative, 'exif')
+      } else {
+        results[image.id] = solveImage(mergeCameraSettings(image, camera, null))
+        results[image.id].warnings.push('This photo has no focal length in its EXIF data, so its focal length was solved from its lines.')
+      }
+    } else if (!camera || camera.focalLengthMode !== FocalLengthMode.Shared) {
       results[image.id] = solveImage(camera ? mergeCameraSettings(image, camera, null) : image)
     }
   }
@@ -132,6 +167,28 @@ export function solveProject(images: ImageDocument[], cameras: CameraConfig[]): 
         )
       }
       results[image.id] = result
+    }
+  }
+
+  // Where a photo's EXIF focal length is known but not used, check that the
+  // focal length solved from the lines agrees: if not, the lines are likely off
+  for (const image of images) {
+    const camera = cameraOf(image)
+    const result = results[image.id]
+    if (!camera || camera.focalLengthMode === FocalLengthMode.FromExif || !result?.cameraParameters ||
+        image.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint) {
+      continue
+    }
+    const exif = exifRelativeFocalLength(image, camera)
+    const solved = result.cameraParameters.relativeFocalLength
+    if (exif !== null && Math.abs(solved - exif) / exif > MAX_EXIF_FOCAL_LENGTH_DIFFERENCE) {
+      const { width, height } = result.cameraParameters.imageWidth ? { width: result.cameraParameters.imageWidth, height: result.cameraParameters.imageHeight } : { width: 1, height: 1 }
+      const mm = (relative: number) => focalLength35mmFromRelative(relative, width, height).toFixed(1)
+      result.warnings.push(
+        `The focal length solved from the lines (${mm(solved)} mm, 35 mm equivalent) differs from the photo's EXIF data ` +
+        `(${mm(exif)} mm) by ${(Math.abs(solved - exif) / exif * 100).toFixed(0)}%. The vanishing point lines may be imprecise: ` +
+        'consider setting the camera\'s focal length to From EXIF.'
+      )
     }
   }
 

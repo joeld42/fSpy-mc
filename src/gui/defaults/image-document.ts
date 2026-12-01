@@ -27,6 +27,7 @@ import { CameraConfig, FocalLengthMode } from '../types/camera-config'
 import { CalibrationMode } from '../types/global-settings'
 import { PrincipalPointMode1VP, PrincipalPointMode2VP } from '../types/calibration-settings'
 import { cameraPresets } from '../solver/camera-presets'
+import { ExifInfo, cameraPresetForExif, exifCameraName } from '../io/exif'
 
 export function newImageId(): string {
   return crypto.randomUUID()
@@ -65,6 +66,56 @@ export function defaultCameraName(camera: Pick<CameraConfig, 'cameraData'>, exis
 export function createCameraConfig(existing: CameraConfig[], template?: CameraConfig): CameraConfig {
   const settings = structuredClone(template ?? defaultCameraConfig)
   return { ...settings, id: newCameraId(), name: defaultCameraName(settings, existing) }
+}
+
+/**
+ * A camera for photos with this EXIF camera information: named after the
+ * lens, using the photos' EXIF focal lengths, and with the sensor size of
+ * the matching camera preset if there is one
+ */
+export function createCameraFromExif(
+  exif: ExifInfo,
+  exifKey: string,
+  existing: CameraConfig[],
+  imageWidth: number | null,
+  imageHeight: number | null
+): CameraConfig {
+  const camera = createCameraConfig(existing)
+  const presetId = cameraPresetForExif(exif)
+  const taken = new Set(existing.map(c => c.name))
+  const base = exifCameraName(exif) ?? camera.name
+  let name = base
+  for (let n = 2; taken.has(name); n++) {
+    name = `${base} (${n})`
+  }
+  return {
+    ...camera,
+    name,
+    exifKey,
+    focalLengthMode: FocalLengthMode.FromExif,
+    cameraData: presetId
+      ? { ...camera.cameraData, presetId, presetData: cameraPresets[presetId] ?? null }
+      : { ...camera.cameraData, ...sensorSizeFromExif(exif, imageWidth, imageHeight) }
+  }
+}
+
+/**
+ * The sensor size implied by a photo's actual and 35 mm equivalent focal
+ * lengths (their ratio is the crop factor) and its proportions, e.g. for
+ * phones, which have no preset. Rounded to 0.01 mm. Empty if not known
+ */
+function sensorSizeFromExif(exif: ExifInfo, width: number | null, height: number | null) {
+  if (!exif.focalLength || !exif.focalLengthIn35mmFilm || !width || !height) {
+    return {}
+  }
+  const diagonal = Math.hypot(36, 24) * exif.focalLength / exif.focalLengthIn35mmFilm
+  const imageDiagonal = Math.hypot(width, height)
+  const round = (mm: number) => Math.round(mm * 100) / 100
+  // Landscape: the sensor's width is its larger side
+  return {
+    customSensorWidth: round(diagonal * Math.max(width, height) / imageDiagonal),
+    customSensorHeight: round(diagonal * Math.min(width, height) / imageDiagonal)
+  }
 }
 
 /**
@@ -130,7 +181,7 @@ export function createImageDocument(
     }))
   }
   // Marker positions are specific to each photo, so they're never copied
-  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, originIsPlaced: true, ...slices }
+  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, originIsPlaced: true, exif: null, ...slices }
 }
 
 /**
@@ -144,5 +195,6 @@ export const emptyImageDocument: ImageDocument = {
   image: defaultImageState,
   markerPositions: {},
   originIsPlaced: true,
+  exif: null,
   ...defaultImageDocumentSlices()
 }

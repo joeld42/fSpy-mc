@@ -23,7 +23,9 @@ import { AppAction, setCameraPreset, setCameraSensorSize, setFieldOfViewDisplayF
 
 import { ImageState } from '../types/image-state'
 import { StoreState } from '../types/store-state'
-import { activeImage } from '../store/selectors'
+import { activeImage, rawActiveImage, activeCamera } from '../store/selectors'
+import { exifRelativeFocalLength } from '../solver/project-solver'
+import { focalLength35mmFromRelative } from '../io/exif'
 import ResultPanel from '../components/result-panel/result-panel'
 import { SolverResult } from '../solver/solver-result'
 import { CalibrationSettingsBase } from '../types/calibration-settings'
@@ -38,6 +40,7 @@ interface ResultContainerProps {
   solverResult: SolverResult
   resultDisplaySettings: ResultDisplaySettings
   image: ImageState
+  exifFocalLength35mm: number | null
 
   onCameraPresetChange(cameraPreset: string | null): void
   onSensorSizeChange(width: number | undefined, height: number | undefined): void
@@ -60,6 +63,7 @@ class ResultContainer extends React.PureComponent<ResultContainerProps> {
         solverResult={this.props.solverResult}
         resultDisplaySettings={this.props.resultDisplaySettings}
         image={this.props.image}
+        exifFocalLength35mm={this.props.exifFocalLength35mm}
         onCameraPresetChange={this.props.onCameraPresetChange}
         onSensorSizeChange={this.props.onSensorSizeChange}
         onFieldOfViewDisplayFormatChanged={this.props.onFieldOfViewDisplayFormatChanged}
@@ -71,6 +75,16 @@ class ResultContainer extends React.PureComponent<ResultContainerProps> {
   }
 }
 
+/** The active photo's EXIF focal length as a 35 mm equivalent, if known */
+function exifFocalLength35mm(state: StoreState): number | null {
+  const image = rawActiveImage(state)
+  if (!image || !image.image.width || !image.image.height) {
+    return null
+  }
+  const relative = exifRelativeFocalLength(image, activeCamera(state))
+  return relative !== null ? focalLength35mmFromRelative(relative, image.image.width, image.image.height) : null
+}
+
 export function mapStateToProps(state: StoreState) {
   const image = activeImage(state)
   return {
@@ -79,7 +93,8 @@ export function mapStateToProps(state: StoreState) {
     calibrationMode: image.globalSettings.calibrationMode,
     solverResult: image.solverResult,
     resultDisplaySettings: state.resultDisplaySettings,
-    image: image.image
+    image: image.image,
+    exifFocalLength35mm: exifFocalLength35mm(state)
   }
 }
 

@@ -186,8 +186,13 @@ export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, D
       }
     }
 
+    // Long titles (e.g. camera names) are cut short rather than wrapped
     let titleStyle: any = {
-      display: 'inline-block'
+      display: 'inline-block',
+      minWidth: 0,
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap'
     }
 
     if (this.props.disabled) {

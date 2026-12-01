@@ -23,6 +23,7 @@ import { CameraParameters } from '../solver/solver-result'
 import { ResultDisplaySettings } from '../types/result-display-settings'
 import { CameraConfig } from '../types/camera-config'
 import { Marker } from '../types/marker'
+import { ExifInfo } from './exif'
 
 /**
  * The JSON state stored in a version 2 project file. See project_file_format.md
@@ -69,6 +70,8 @@ export interface SavedImage {
    * placed in this image are absent
    */
   markerPositions?: { [markerId: string]: ControlPointState }
+  /** Camera information from the photo's EXIF metadata (make, model, lens, focal lengths) */
+  exif?: ExifInfo | null
   /** Whether the origin is visible in this image. Missing (= true) in older files */
   originIsPlaced?: boolean
   /**

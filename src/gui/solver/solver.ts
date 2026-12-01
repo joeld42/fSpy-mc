@@ -36,6 +36,9 @@ import strings from '../strings/strings'
  * from a Single Image" by E. Guillou, D. Meneveaux, E. Maisel, K. Bouatouch.
  * @see http://www.irisa.fr/prive/kadi/Reconstruction/paper.ps.gz
  */
+/** Where a focal length given to the solver came from */
+export type FixedFocalLengthSource = 'shared' | 'exif'
+
 export default class Solver {
 
   static readonly DEFAULT_CAMERA_DISTANCE_SCALE = 10
@@ -162,8 +165,10 @@ export default class Solver {
     controlPoints2VP: ControlPointsState2VP,
     image: ImageState,
     // If given, use this focal length instead of computing it from the
-    // vanishing points (e.g. a focal length shared by several images)
-    fixedRelativeFocalLength?: number
+    // vanishing points: a focal length shared by several images, or the
+    // photo's EXIF focal length (for warnings)
+    fixedRelativeFocalLength?: number,
+    fixedFocalLengthSource: FixedFocalLengthSource = 'shared'
   ): SolverResult {
     let result = this.blankSolverResult()
 
@@ -258,7 +263,7 @@ export default class Solver {
       fRelative,
       imageWidth,
       imageHeight,
-      fixedRelativeFocalLength !== undefined
+      fixedRelativeFocalLength !== undefined ? fixedFocalLengthSource : null
     )
 
     return result
@@ -791,7 +796,8 @@ export default class Solver {
     imageHeight: number,
     // With a focal length that was not computed from the two vanishing points,
     // their directions are only approximately perpendicular. Make them so.
-    orthogonalize: boolean = false
+    // Where the focal length came from, or null if it was computed
+    fixedFocalLengthSource: FixedFocalLengthSource | null = null
   ): CameraParameters | null {
 
     let cameraParameters: CameraParameters = {
@@ -865,13 +871,16 @@ export default class Solver {
     let cameraRotationMatrix = this.computeCameraRotationMatrix(
       vp1, vp2, relativeFocalLength, principalPoint
     )
-    if (orthogonalize) {
+    if (fixedFocalLengthSource !== null) {
       const { matrix, angleError } = this.orthonormalizedRotation(cameraRotationMatrix)
       cameraRotationMatrix = matrix
       if (angleError > this.MAX_FIXED_FOCAL_LENGTH_ANGLE_ERROR) {
-        result.warnings.push(
-          `The vanishing points don't match the shared focal length (axes off by ${(angleError * 180 / Math.PI).toFixed(1)}°). ` +
-          'Check the vanishing point lines, or use a per-image focal length.'
+        const degrees = (angleError * 180 / Math.PI).toFixed(1)
+        result.warnings.push(fixedFocalLengthSource === 'exif'
+          ? `The vanishing point lines don't quite fit the photo's EXIF focal length: the axes are ${degrees}° off perpendicular, which was evened out. ` +
+            'Check the lines. (EXIF 35 mm equivalent focal lengths are rounded to whole millimeters, which can account for a degree or two.)'
+          : `The vanishing point lines don't fit the camera's shared focal length: the axes are ${degrees}° off perpendicular, which was evened out. ` +
+            'Check the lines, or use a per-image focal length.'
         )
       }
     }

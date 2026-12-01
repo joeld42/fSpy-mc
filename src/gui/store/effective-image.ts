@@ -17,7 +17,7 @@
  */
 
 import { ImageDocument } from '../types/image-document'
-import { CameraConfig } from '../types/camera-config'
+import { CameraConfig, FocalLengthMode } from '../types/camera-config'
 import { PrincipalPointMode1VP, PrincipalPointMode2VP } from '../types/calibration-settings'
 import { cameraPresets } from '../solver/camera-presets'
 
@@ -55,7 +55,10 @@ const merge1VP = memo((settings: ImageDocument['calibrationSettings1VP'], camera
   principalPointMode: camera.principalPointMode == PrincipalPointMode2VP.Manual
     ? PrincipalPointMode1VP.Manual
     : PrincipalPointMode1VP.Default,
-  absoluteFocalLength: presetFocalLength(camera) ?? fixedFocalLength ?? settings.absoluteFocalLength
+  // The photo's EXIF focal length is more specific than a preset's
+  absoluteFocalLength: camera.focalLengthMode === FocalLengthMode.FromExif && fixedFocalLength !== null
+    ? fixedFocalLength
+    : (presetFocalLength(camera) ?? fixedFocalLength ?? settings.absoluteFocalLength)
 }))
 
 const merge2VP = memo((settings: ImageDocument['calibrationSettings2VP'], camera: CameraConfig, _: null) => ({
@@ -73,8 +76,8 @@ const mergeControlPoints = memo((controlPoints: ImageDocument['controlPointsStat
  * panels show and the solver uses. Settings objects that didn't change
  * keep their identity between calls.
  *
- * @param fixedFocalLength focal length in mm to use for 1VP images, from
- *   the camera's shared focal length. Ignored if the preset has a focal length
+ * @param fixedFocalLength focal length in mm to use for 1VP images: the
+ *   camera's shared focal length, or the photo's EXIF focal length
  */
 export function mergeCameraSettings(
   image: ImageDocument,

@@ -19,6 +19,7 @@
 import { Dispatch } from 'redux'
 import { AppAction, addImage } from '../actions'
 import { loadImageAsync } from './util'
+import { readExif } from './exif'
 
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
@@ -35,7 +36,7 @@ export async function addImagesFromPaths(paths: string[], dispatch: Dispatch<App
     try {
       const data = await window.fspy.readFile(path)
       const { width, height, url } = await loadImageAsync(data)
-      dispatch(addImage({ width, height, url, data }, fileName(path)))
+      dispatch(addImage({ width, height, url, data }, fileName(path), readExif(data)))
     } catch {
       failed.push(fileName(path))
     }
