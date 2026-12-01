@@ -44,11 +44,13 @@ export default class ProjectFile {
       activeImageIndex: Math.max(0, state.images.findIndex(image => image.id === state.activeImageId)),
       resultDisplaySettings: state.resultDisplaySettings,
       cameras: state.cameras,
+      markers: state.markers,
       // Saved with the camera settings merged in
       images: state.images.map(stored => effectiveImage(state, stored)).map((image): SavedImage => ({
         id: image.id,
         cameraId: image.cameraId,
         fileName: image.fileName,
+        markerPositions: image.markerPositions,
         imageWidth: image.image.width,
         imageHeight: image.image.height,
         globalSettings: image.globalSettings,
@@ -142,6 +144,7 @@ export default class ProjectFile {
       images,
       images[project.activeImageIndex]?.id ?? null,
       cameras,
+      project.markers ?? [],
       { ...defaultResultDisplaySettings, ...project.resultDisplaySettings },
       path,
       isExampleProject
@@ -208,6 +211,7 @@ export default class ProjectFile {
     return {
       id: saved.id || newImageId(),
       cameraId: saved.cameraId ?? '',
+      markerPositions: saved.markerPositions ?? {},
       fileName: saved.fileName ?? null,
       image,
       globalSettings: saved.globalSettings,

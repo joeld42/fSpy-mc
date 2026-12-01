@@ -102,6 +102,7 @@ describe('shared focal length solve', () => {
       id: 'example',
       cameraId: camera.id,
       fileName: null,
+      markerPositions: {},
       image: { width: saved.cameraParameters!.imageWidth, height: saved.cameraParameters!.imageHeight, url: null, data: null },
       solverResult: { errors: [], warnings: [], cameraParameters: null }
     }

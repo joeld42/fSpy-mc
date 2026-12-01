@@ -21,6 +21,7 @@ import { CalibrationSettingsBase, CalibrationSettings1VP, CalibrationSettings2VP
 import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP } from './control-points-state'
 import { ImageState } from './image-state'
 import { SolverResult } from '../solver/solver-result'
+import { ControlPointState } from './control-points-state'
 
 /**
  * The calibration state of one image in a project. This is what a whole
@@ -52,4 +53,6 @@ export interface ImageDocument extends ImageDocumentSlices {
   /** The name of the file the image was loaded from, for display */
   fileName: string | null
   image: ImageState
+  /** Where markers (StoreState.markers) are in this image, relative image coordinates. Absent = not placed */
+  markerPositions: { [markerId: string]: ControlPointState }
 }

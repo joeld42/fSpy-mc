@@ -27,8 +27,51 @@ export function presetFocalLength(camera: CameraConfig): number | undefined {
 }
 
 /**
+ * Caches a value derived from a (stored settings object, camera, extra)
+ * combination, so the same inputs give the same output object. That keeps
+ * connected components from re-rendering when an unrelated part of an
+ * image changes, e.g. its control points while dragging.
+ */
+function memo<K extends object, E, V>(compute: (key: K, camera: CameraConfig, extra: E) => V) {
+  const cache = new WeakMap<K, { camera: CameraConfig, extra: E, value: V }>()
+  return (key: K, camera: CameraConfig, extra: E): V => {
+    const hit = cache.get(key)
+    if (hit && hit.camera === camera && hit.extra === extra) {
+      return hit.value
+    }
+    const value = compute(key, camera, extra)
+    cache.set(key, { camera, extra, value })
+    return value
+  }
+}
+
+const mergeBase = memo((base: ImageDocument['calibrationSettingsBase'], camera: CameraConfig, _: null) => ({
+  ...base,
+  cameraData: camera.cameraData
+}))
+
+const merge1VP = memo((settings: ImageDocument['calibrationSettings1VP'], camera: CameraConfig, fixedFocalLength: number | null) => ({
+  ...settings,
+  principalPointMode: camera.principalPointMode == PrincipalPointMode2VP.Manual
+    ? PrincipalPointMode1VP.Manual
+    : PrincipalPointMode1VP.Default,
+  absoluteFocalLength: presetFocalLength(camera) ?? fixedFocalLength ?? settings.absoluteFocalLength
+}))
+
+const merge2VP = memo((settings: ImageDocument['calibrationSettings2VP'], camera: CameraConfig, _: null) => ({
+  ...settings,
+  principalPointMode: camera.principalPointMode
+}))
+
+const mergeControlPoints = memo((controlPoints: ImageDocument['controlPointsStateBase'], camera: CameraConfig, _: null) => ({
+  ...controlPoints,
+  principalPoint: camera.principalPoint
+}))
+
+/**
  * An image's settings with its camera's settings merged in, i.e. what the
- * panels show and the solver uses.
+ * panels show and the solver uses. Settings objects that didn't change
+ * keep their identity between calls.
  *
  * @param fixedFocalLength focal length in mm to use for 1VP images, from
  *   the camera's shared focal length. Ignored if the preset has a focal length
@@ -38,29 +81,11 @@ export function mergeCameraSettings(
   camera: CameraConfig,
   fixedFocalLength: number | null
 ): ImageDocument {
-  const principalPointMode1VP = camera.principalPointMode == PrincipalPointMode2VP.Manual
-    ? PrincipalPointMode1VP.Manual
-    : PrincipalPointMode1VP.Default
-  const focalLength1VP = presetFocalLength(camera) ?? fixedFocalLength ?? image.calibrationSettings1VP.absoluteFocalLength
-
   return {
     ...image,
-    calibrationSettingsBase: {
-      ...image.calibrationSettingsBase,
-      cameraData: camera.cameraData
-    },
-    calibrationSettings1VP: {
-      ...image.calibrationSettings1VP,
-      principalPointMode: principalPointMode1VP,
-      absoluteFocalLength: focalLength1VP
-    },
-    calibrationSettings2VP: {
-      ...image.calibrationSettings2VP,
-      principalPointMode: camera.principalPointMode
-    },
-    controlPointsStateBase: {
-      ...image.controlPointsStateBase,
-      principalPoint: camera.principalPoint
-    }
+    calibrationSettingsBase: mergeBase(image.calibrationSettingsBase, camera, null),
+    calibrationSettings1VP: merge1VP(image.calibrationSettings1VP, camera, fixedFocalLength),
+    calibrationSettings2VP: merge2VP(image.calibrationSettings2VP, camera, null),
+    controlPointsStateBase: mergeControlPoints(image.controlPointsStateBase, camera, null)
   }
 }

@@ -20,4 +20,6 @@ export interface UIState {
   sidePanelsAreVisible: boolean
   projectFilePath: string | null
   projectHasUnsavedChanges: boolean
+  /** The marker highlighted in the markers list and on the image */
+  selectedMarkerId: string | null
 }

@@ -30,6 +30,7 @@ import Dropdown from '../common/dropdown'
 import { Palette } from '../../style/palette'
 import NumericInputField from '../common/numeric-input-field'
 import CameraSelectorContainer from '../../containers/camera-selector-container'
+import MarkersPanelContainer from '../../containers/markers-panel-container'
 
 export default class SettingsPanel extends React.PureComponent<SettingsContainerProps> {
   render() {
@@ -113,6 +114,13 @@ export default class SettingsPanel extends React.PureComponent<SettingsContainer
                 this.props.onImageOpacityChange(checked ? 0.2 : 1)
               }}
             />
+          </div>
+
+          <div className='panel-section top-border'>
+            <div className='panel-group-title'>
+              Markers
+            </div>
+            <MarkersPanelContainer />
           </div>
         </div>
       </div>

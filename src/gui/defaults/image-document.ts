@@ -129,7 +129,8 @@ export function createImageDocument(
       controlPointsState2VP: template.controlPointsState2VP
     }))
   }
-  return { id: newImageId(), cameraId, fileName, image, ...slices }
+  // Marker positions are specific to each photo, so they're never copied
+  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, ...slices }
 }
 
 /**
@@ -141,5 +142,6 @@ export const emptyImageDocument: ImageDocument = {
   cameraId: '',
   fileName: null,
   image: defaultImageState,
+  markerPositions: {},
   ...defaultImageDocumentSlices()
 }

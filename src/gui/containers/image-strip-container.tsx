@@ -24,10 +24,15 @@ import ImageStrip, { ImageStripItem } from '../components/image-strip/image-stri
 import { ImageDocument } from '../types/image-document'
 import { RequestAddImagesMessage } from '../ipc-messages'
 import { cameraForImage } from '../store/selectors'
+import { structurallyEqual } from '../store/structurally-equal'
 
 function stripItem(state: StoreState, image: ImageDocument): ImageStripItem {
   const { errors, cameraParameters } = image.solverResult
   const messages = errors.length > 0 ? [...errors] : []
+  const markerNames = state.markers.filter(marker => image.markerPositions[marker.id]).map(marker => marker.name)
+  if (markerNames.length > 0) {
+    messages.unshift('Markers: ' + markerNames.join(', '))
+  }
   if (state.cameras.length > 1) {
     messages.unshift('Camera: ' + cameraForImage(state, image).name)
   }
@@ -64,4 +69,5 @@ function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
   }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(ImageStrip)
+// Only re-render when what the strip shows changes, not on every solve
+export default connect(mapStateToProps, mapDispatchToProps, null, { areStatePropsEqual: structurallyEqual })(ImageStrip)

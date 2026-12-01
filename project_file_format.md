@@ -41,11 +41,17 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
       "sharedFocalLength": 24     // mm, used in "Shared" mode if it can't be estimated from the images
     }
   ],
+  "markers": [                    // points marking the same physical point in several images
+    { "id": "c09d…", "name": "Door corner", "color": "#E040FB" }
+  ],
   "images": [
     {
       "id": "1b0e…",              // stable unique id
       "cameraId": "7c41…",        // the image's camera, in "cameras"
       "fileName": "IMG_1234.jpg", // original file name, or null
+      "markerPositions": {        // where markers are in this image; markers not placed in it are absent
+        "c09d…": { "x": 0.42, "y": 0.61 }
+      },
       "imageWidth": 5184,         // pixels, or null if the image data is missing
       "imageHeight": 3456,
       "cameraParameters": { },    // the solved camera, or null if the image could not be solved
@@ -63,6 +69,8 @@ See `SavedProject` and `SavedImage` in [src/gui/io/saved-project.ts](src/gui/io/
 ```
 
 Each image's settings are stored with its camera's settings merged in (`calibrationSettingsBase.cameraData`, the principal point mode and position, and the 1VP focal length), so an image can be read on its own without looking up its camera.
+
+Marker positions, like all control point positions in the file, are relative image coordinates: `x` and `y` go from 0 to 1 across the image's width and height, with the origin at the top left corner.
 
 `cameraParameters` has the same shape as in version 1. Note that each image is currently solved independently, so each image's camera is placed relative to that image's own origin and reference distance.
 

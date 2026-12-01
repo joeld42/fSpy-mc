@@ -16,6 +16,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+// Must come before anything that imports React, see the file
+import './dev-performance'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import store from './store/store'

@@ -27,6 +27,7 @@ import CameraSelector, { SharedFocalLengthInfo } from '../components/common/came
 import { activeCamera, imageNumbersForCamera, sharedFocalLength } from '../store/selectors'
 import { presetFocalLength } from '../store/effective-image'
 import { FocalLengthMode } from '../types/camera-config'
+import { structurallyEqual } from '../store/structurally-equal'
 
 function mapStateToProps(state: StoreState) {
   const camera = activeCamera(state)
@@ -60,4 +61,5 @@ function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
   }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(CameraSelector)
+// Only re-render when what the selector shows changes, not on every solve
+export default connect(mapStateToProps, mapDispatchToProps, null, { areStatePropsEqual: structurallyEqual })(CameraSelector)

@@ -55,6 +55,8 @@ textarea {
 #left-panel {
   flex: 0 0 250px;
   max-width: 250px;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 #panel-container {
@@ -277,4 +279,66 @@ textarea {
   color: #808080;
   font-size: 11px;
   line-height: 1.35;
+}
+
+/* Markers list (settings panel) */
+.marker-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 4px;
+  margin: 0 -4px;
+  border-radius: 3px;
+}
+
+.marker-row.selected {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+.marker-swatch {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid;
+  background-color: #252B2E;
+}
+
+.marker-name {
+  flex-grow: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marker-row.not-placed .marker-name {
+  color: #909090;
+}
+
+.marker-name-input {
+  flex-grow: 1;
+  min-width: 0;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1px solid #70BF41;
+  outline: none;
+}
+
+.marker-images {
+  color: #909090;
+  font-size: 11px;
+}
+
+.marker-button {
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.marker-delete {
+  width: 20px;
+  padding: 0;
 }

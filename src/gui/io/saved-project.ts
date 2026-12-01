@@ -18,10 +18,11 @@
 
 import { GlobalSettings } from '../types/global-settings'
 import { CalibrationSettingsBase, CalibrationSettings1VP, CalibrationSettings2VP } from '../types/calibration-settings'
-import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP } from '../types/control-points-state'
+import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP, ControlPointState } from '../types/control-points-state'
 import { CameraParameters } from '../solver/solver-result'
 import { ResultDisplaySettings } from '../types/result-display-settings'
 import { CameraConfig } from '../types/camera-config'
+import { Marker } from '../types/marker'
 
 /**
  * The JSON state stored in a version 2 project file. See project_file_format.md
@@ -32,6 +33,8 @@ export interface SavedProject {
   resultDisplaySettings: ResultDisplaySettings
   /** Missing in files saved before cameras were added */
   cameras?: CameraConfig[]
+  /** Markers placed in the images. Missing in files saved before markers were added */
+  markers?: Marker[]
   /** images[i] belongs to the i:th image blob in the file */
   images: SavedImage[]
 }
@@ -55,6 +58,12 @@ export interface SavedImage {
   controlPointsStateBase: ControlPointsStateBase
   controlPointsState1VP: ControlPointsState1VP
   controlPointsState2VP: ControlPointsState2VP
+  /**
+   * Where each marker (by marker id) is in this image, in relative image
+   * coordinates: x and y from 0 to 1, origin at the top left. Markers not
+   * placed in this image are absent
+   */
+  markerPositions?: { [markerId: string]: ControlPointState }
   /** The solved camera, or null if the image could not be solved */
   cameraParameters: CameraParameters | null
 }

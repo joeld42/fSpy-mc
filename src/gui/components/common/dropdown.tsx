@@ -82,7 +82,6 @@ const menuTitleStyle = {
 // https://blog.logrocket.com/building-a-custom-dropdown-menu-component-for-react-e94f02ced4a1
 // https://stackoverflow.com/questions/7855590/preventing-scroll-bars-from-being-hidden-for-macos-trackpad-users-in-webkit-blin
 export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, DropdownState> {
-
   private topContainerRef: React.RefObject<HTMLDivElement | null>
   private scrollContainerRef: React.RefObject<HTMLDivElement | null>
 
@@ -98,18 +97,15 @@ export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, D
   }
 
   componentDidMount() {
-    document.addEventListener('mousedown', (event) => {
-      this.handleClickOutside(event)
-    })
+    document.addEventListener('mousedown', this.handleClickOutside)
   }
 
   componentWillUnmount() {
-    document.removeEventListener('mousedown', (event) => {
-      this.handleClickOutside(event)
-    })
+    // Must be the same function that was added
+    document.removeEventListener('mousedown', this.handleClickOutside)
   }
 
-  handleClickOutside(event: any) {
+  handleClickOutside = (event: any) => {
     if (this.topContainerRef.current && event.target) {
       if (!this.topContainerRef.current.contains(event.target)) {
         this.hideMenu()
@@ -119,7 +115,7 @@ export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, D
 
   render() {
     let selectedOption: DropdownOption<T> | undefined
-    for (let option of this.props.options) {
+    for (const option of this.props.options) {
       if (option.id == this.props.selectedOptionId) {
         selectedOption = option
         break
@@ -154,9 +150,13 @@ export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, D
     return (
       <div style={{ position: 'relative', width: '100%' }}>
         <div ref={this.scrollContainerRef} style={scrollContainerStyle}>
-          {this.props.options.map((option: DropdownOption<T>, index: number) => {
-            return this.renderOption(option, index, () => { this.onOptionSelected(option.value) })
-          })}
+          {/* Only render the options while the menu is open: some lists
+              are long, and panels re-render while control points are dragged */}
+          {this.state.menuIsVisible
+            ? this.props.options.map((option: DropdownOption<T>, index: number) => {
+              return this.renderOption(option, index, () => { this.onOptionSelected(option.value) })
+            })
+            : null}
         </div>
       </div>
     )
@@ -198,11 +198,11 @@ export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, D
     }
 
     return (
-      <button style={ { ...menuCellStyle, display: 'flex', alignItems: 'center' }} key={index} onClick={(_) => clickHandler()}>
+      <button style={{ ...menuCellStyle, display: 'flex', alignItems: 'center' }} key={index} onClick={(_) => clickHandler()}>
         <div style={{ ...circleStyle, ...markerStyle }} />
         <div style={{ ...titleStyle, flexGrow: '100' }}>{option.title}</div>
         <svg style={{ display: 'inline-block', width: 12, height: 5 }}>
-          <polyline points={'0,0, 3,3, 6,0'} stroke={ index < 0 ? (this.props.disabled ? Palette.disabledTextColor : Palette.black) : 'none' } fill={ 'none' } />
+          <polyline points='0,0, 3,3, 6,0' stroke={index < 0 ? (this.props.disabled ? Palette.disabledTextColor : Palette.black) : 'none'} fill='none' />
         </svg>
       </button>
     )
@@ -243,7 +243,7 @@ export default class Dropdown<T> extends React.PureComponent<DropdownProps<T>, D
         this.scrollContainerRef.current.scrollTop = 0
       }
     },
-      200)
+    200)
   }
 
   private toggleMenu() {

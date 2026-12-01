@@ -24,6 +24,8 @@ import { StoreState } from '../types/store-state'
 import { ThunkAction, ThunkDispatch } from 'redux-thunk'
 import { solveProject } from '../solver/project-solver'
 import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
+import { Marker } from '../types/marker'
+import { ControlPointState } from '../types/control-points-state'
 import { SolverResult } from '../solver/solver-result'
 import { ImageState } from '../types/image-state'
 import { ImageDocument } from '../types/image-document'
@@ -53,6 +55,15 @@ export enum ActionTypes {
   RENAME_CAMERA = 'RENAME_CAMERA',
   SET_IMAGE_CAMERA = 'SET_IMAGE_CAMERA',
   SET_CAMERA_FOCAL_LENGTH_MODE = 'SET_CAMERA_FOCAL_LENGTH_MODE',
+
+  // Marker actions
+  ADD_MARKER = 'ADD_MARKER',
+  REMOVE_MARKER = 'REMOVE_MARKER',
+  RENAME_MARKER = 'RENAME_MARKER',
+  PLACE_MARKER = 'PLACE_MARKER',
+  UNPLACE_MARKER = 'UNPLACE_MARKER',
+  MOVE_MARKER = 'MOVE_MARKER',
+  SELECT_MARKER = 'SELECT_MARKER',
 
   // Calibration settings actions
   SET_QUAD_MODE_ENABLED = 'SET_QUAD_MODE_ENABLED',
@@ -92,14 +103,11 @@ export enum ActionTypes {
 
 export function recalculateCalibrationResult(): ThunkAction<void, StoreState, void, AppAction> {
   return (dispatch: ThunkDispatch<StoreState, void, AppAction>, getState: () => StoreState) => {
-    setTimeout(() => {
-      // Solving is cheap, so all images are re-solved rather than tracking
-      // which ones changed
-      const state = getState()
-      const { results, cameraSolveInfo } = solveProject(state.images, state.cameras)
-      dispatch(setSolverResults(results, cameraSolveInfo))
-    },
-    0)
+    // Solving is cheap, so all images are re-solved rather than tracking
+    // which ones changed
+    const state = getState()
+    const { results, cameraSolveInfo } = solveProject(state.images, state.cameras)
+    dispatch(setSolverResults(results, cameraSolveInfo))
   }
 }
 
@@ -120,6 +128,7 @@ export interface LoadProject {
   images: ImageDocument[],
   activeImageId: string | null,
   cameras: CameraConfig[],
+  markers: Marker[],
   resultDisplaySettings: ResultDisplaySettings,
   projectFilePath: string,
   isExampleProject: boolean
@@ -129,6 +138,7 @@ export function loadProject(
   images: ImageDocument[],
   activeImageId: string | null,
   cameras: CameraConfig[],
+  markers: Marker[],
   resultDisplaySettings: ResultDisplaySettings,
   projectFilePath: string,
   isExampleProject: boolean
@@ -138,6 +148,7 @@ export function loadProject(
     images,
     activeImageId,
     cameras,
+    markers,
     resultDisplaySettings,
     projectFilePath,
     isExampleProject
@@ -282,6 +293,76 @@ export interface SetCameraFocalLengthMode {
 
 export function setCameraFocalLengthMode(cameraId: string, focalLengthMode: FocalLengthMode): SetCameraFocalLengthMode {
   return { type: ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE, cameraId, focalLengthMode }
+}
+
+/** Creates a marker, places it in the active image and selects it */
+export interface AddMarker {
+  type: ActionTypes.ADD_MARKER
+  markerId: string
+}
+
+export function addMarker(markerId: string = crypto.randomUUID()): AddMarker {
+  return { type: ActionTypes.ADD_MARKER, markerId }
+}
+
+/** Deletes a marker from the project, including its positions in all images */
+export interface RemoveMarker {
+  type: ActionTypes.REMOVE_MARKER
+  markerId: string
+}
+
+export function removeMarker(markerId: string): RemoveMarker {
+  return { type: ActionTypes.REMOVE_MARKER, markerId }
+}
+
+export interface RenameMarker {
+  type: ActionTypes.RENAME_MARKER
+  markerId: string
+  name: string
+}
+
+export function renameMarker(markerId: string, name: string): RenameMarker {
+  return { type: ActionTypes.RENAME_MARKER, markerId, name }
+}
+
+/** Places a marker in the active image, near the middle, and selects it */
+export interface PlaceMarker {
+  type: ActionTypes.PLACE_MARKER
+  markerId: string
+}
+
+export function placeMarker(markerId: string): PlaceMarker {
+  return { type: ActionTypes.PLACE_MARKER, markerId }
+}
+
+/** Removes a marker from the active image (it stays in the project) */
+export interface UnplaceMarker {
+  type: ActionTypes.UNPLACE_MARKER
+  markerId: string
+}
+
+export function unplaceMarker(markerId: string): UnplaceMarker {
+  return { type: ActionTypes.UNPLACE_MARKER, markerId }
+}
+
+/** Moves a marker in the active image. Position in relative image coordinates */
+export interface MoveMarker {
+  type: ActionTypes.MOVE_MARKER
+  markerId: string
+  position: ControlPointState
+}
+
+export function moveMarker(markerId: string, position: ControlPointState): MoveMarker {
+  return { type: ActionTypes.MOVE_MARKER, markerId, position }
+}
+
+export interface SelectMarker {
+  type: ActionTypes.SELECT_MARKER
+  markerId: string | null
+}
+
+export function selectMarker(markerId: string | null): SelectMarker {
+  return { type: ActionTypes.SELECT_MARKER, markerId }
 }
 
 export interface SetActiveImage {
@@ -677,6 +758,13 @@ export type AppAction =
   RenameCamera |
   SetImageCamera |
   SetCameraFocalLengthMode |
+  AddMarker |
+  RemoveMarker |
+  RenameMarker |
+  PlaceMarker |
+  UnplaceMarker |
+  MoveMarker |
+  SelectMarker |
   SetQuadModeEnabled |
   SetPrincipalPointMode1VP |
   SetPrincipalPointMode2VP |
@@ -751,6 +839,12 @@ export const actionTypesSettingNeedsSaveFlag: ActionTypes[] = [
   ActionTypes.RENAME_CAMERA,
   ActionTypes.SET_IMAGE_CAMERA,
   ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE,
+  ActionTypes.ADD_MARKER,
+  ActionTypes.REMOVE_MARKER,
+  ActionTypes.RENAME_MARKER,
+  ActionTypes.PLACE_MARKER,
+  ActionTypes.UNPLACE_MARKER,
+  ActionTypes.MOVE_MARKER,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
   ActionTypes.SET_REFERENCE_DISTANCE,

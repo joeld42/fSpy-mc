@@ -20,6 +20,7 @@ import { UIState } from './ui-state'
 import { ResultDisplaySettings } from './result-display-settings'
 import { ImageDocument } from './image-document'
 import { CameraConfig, CameraSolveInfo } from './camera-config'
+import { Marker } from './marker'
 
 export interface StoreState {
   /** The project's images, in display order */
@@ -30,6 +31,8 @@ export interface StoreState {
   cameras: CameraConfig[]
   /** Shared focal length solver output, by camera id (shared mode cameras only) */
   cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
+  /** Markers, in list order. Their positions are stored per image */
+  markers: Marker[]
   resultDisplaySettings: ResultDisplaySettings
   uiState: UIState
 }

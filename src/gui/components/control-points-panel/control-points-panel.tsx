@@ -22,7 +22,7 @@ import Point2D from '../../solver/point-2d'
 import AABB from '../../solver/aabb'
 import { ControlPointsContainerCallbacks } from '../../containers/control-points-container'
 import OriginControl from '../../components/control-points-panel/origin-control'
-import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP, VanishingPointControlState, ControlPointPairState, ControlPointPairIndex } from '../../types/control-points-state'
+import { ControlPointState, ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP, VanishingPointControlState, ControlPointPairState, ControlPointPairIndex } from '../../types/control-points-state'
 import { GlobalSettings, CalibrationMode } from '../../types/global-settings'
 import { ImageState } from '../../types/image-state'
 import VanishingPointControl from './vanishing-point-control'
@@ -38,6 +38,8 @@ import Solver from '../../solver/solver'
 import MathUtil from '../../solver/math-util'
 import AABBOps from '../../solver/aabb-ops'
 import MagnifyingGlass from './magnifying-glass'
+import MarkerControl from './marker-control'
+import { Marker } from '../../types/marker'
 
 interface ControlPointsPanelState {
   width: number | undefined
@@ -63,6 +65,11 @@ export interface ControlPointsPanelProps {
   solverResult: SolverResult
 
   applyImagePadding: boolean
+
+  /** The project's markers, and where they are in this image */
+  markers: Marker[]
+  markerPositions: { [markerId: string]: ControlPointState }
+  selectedMarkerId: string | null
 }
 
 export default class ControlPointsPanel extends React.Component<ControlPointsPanelProps, ControlPointsPanelState> {
@@ -185,6 +192,7 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
             {this.render3DOverlay()}
             {is1VPMode ? this.render1VPControlPoints() : this.render2VPControlPoints()}
             {this.renderCommonControlPoints()}
+            {this.renderMarkers()}
           </Layer>
         </Stage>
         {this.renderMagnifyingGlass()}
@@ -250,6 +258,33 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
         width={AABBOps.width(imageAABB)}
         height={AABBOps.height(imageAABB)}
       />
+    )
+  }
+
+  // Drawn last, on top of the other controls
+  private renderMarkers() {
+    return (
+      <Group>
+        {this.props.markers.map(marker => {
+          const position = this.props.markerPositions[marker.id]
+          if (!position) {
+            return null
+          }
+          return (
+            <MarkerControl
+              key={marker.id}
+              marker={marker}
+              absolutePosition={this.rel2AbsPoint(position)}
+              isSelected={marker.id === this.props.selectedMarkerId}
+              onPress={() => this.props.callbacks.onMarkerPress(marker.id)}
+              onDrag={(absolutePosition: Point2D) => {
+                this.didDragControlPoint(absolutePosition)
+                this.props.callbacks.onMarkerDrag(marker.id, this.abs2RelPoint(absolutePosition))
+              }}
+            />
+          )
+        })}
+      </Group>
     )
   }
 
