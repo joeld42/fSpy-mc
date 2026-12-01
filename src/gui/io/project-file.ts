@@ -16,224 +16,265 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { openSync, writeSync, closeSync, readFileSync, readSync } from 'fs'
 import store from '../store/store'
-import { StoreState } from '../types/store-state'
 import SavedState from './saved-state'
-import { AppAction, loadState, setProjectFilePath } from '../actions'
+import { SavedProject, SavedImage } from './saved-project'
+import { AppAction, loadProject, setProjectFilePath } from '../actions'
 import { Dispatch } from 'redux'
-import { loadImage, resourcePath } from './util'
-import { remote } from 'electron'
+import { loadImageAsync } from './util'
 import { defaultResultDisplaySettings } from '../defaults/result-display-settings'
+import { defaultSolverResult } from '../defaults/solver-result'
+import { defaultImageState } from '../defaults/image-state'
+import { newImageId, cameraSettingsFromImage, defaultCameraName, newCameraId } from '../defaults/image-document'
+import { effectiveImage } from '../store/selectors'
+import { CameraConfig } from '../types/camera-config'
+import { readExif } from './exif'
 import { cameraPresets } from '../solver/camera-presets'
 import { ReferenceDistanceUnit } from '../types/calibration-settings'
+import { ImageDocument } from '../types/image-document'
+import { ImageState } from '../types/image-state'
 
+// The binary file format itself is handled by src/main/project-file-io.ts,
+// accessed through the preload API
 export default class ProjectFile {
-  static readonly EXAMPLE_PROJECT_FILENAME = 'example.fspy'
   static readonly PROJECT_FILE_EXTENSION = 'fspy'
-  static readonly PROJECT_FILE_ID = 'fspy'
-  static readonly PROJECT_FILE_VERSION = 1
 
-  static get exampleProjectPath() {
-    return resourcePath(this.EXAMPLE_PROJECT_FILENAME)
-  }
-
-  static getStateToSave(): SavedState {
-    let storeState: StoreState = store.getState()
-    return {
-      globalSettings: storeState.globalSettings,
-      calibrationSettingsBase: storeState.calibrationSettingsBase,
-      calibrationSettings1VP: storeState.calibrationSettings1VP,
-      calibrationSettings2VP: storeState.calibrationSettings2VP,
-      controlPointsStateBase: storeState.controlPointsStateBase,
-      controlPointsState1VP: storeState.controlPointsState1VP,
-      controlPointsState2VP: storeState.controlPointsState2VP,
-      cameraParameters: storeState.solverResult.cameraParameters,
-      resultDisplaySettings: storeState.resultDisplaySettings
+  static getStateToSave(): { project: SavedProject, imageData: Uint8Array[] } {
+    const state = store.getState()
+    const project: SavedProject = {
+      activeImageIndex: Math.max(0, state.images.findIndex(image => image.id === state.activeImageId)),
+      resultDisplaySettings: state.resultDisplaySettings,
+      cameras: state.cameras,
+      markers: state.markers,
+      markerWorldPositions: state.alignment.markerWorldPositions,
+      // Saved with the camera settings merged in
+      images: state.images.map(stored => effectiveImage(state, stored)).map((image): SavedImage => ({
+        id: image.id,
+        cameraId: image.cameraId,
+        fileName: image.fileName,
+        markerPositions: image.markerPositions,
+        originIsPlaced: image.originIsPlaced,
+        exif: image.exif,
+        alignmentStatus: state.alignment.images[image.id]?.status,
+        imageWidth: image.image.width,
+        imageHeight: image.image.height,
+        globalSettings: image.globalSettings,
+        calibrationSettingsBase: image.calibrationSettingsBase,
+        calibrationSettings1VP: image.calibrationSettings1VP,
+        calibrationSettings2VP: image.calibrationSettings2VP,
+        controlPointsStateBase: image.controlPointsStateBase,
+        controlPointsState1VP: image.controlPointsState1VP,
+        controlPointsState2VP: image.controlPointsState2VP,
+        cameraParameters: image.solverResult.cameraParameters
+      }))
     }
+    const imageData = state.images.map(image => image.image.data ?? new Uint8Array(0))
+    return { project, imageData }
   }
 
-  static save(path: string, dispatch: Dispatch<AppAction>) {
-
+  static async save(path: string, dispatch: Dispatch<AppAction>) {
     if (!path.endsWith('.' + this.PROJECT_FILE_EXTENSION)) {
       path += '.' + this.PROJECT_FILE_EXTENSION
     }
 
-    let storeState: StoreState = store.getState()
-
-    let imageData = storeState.image.data
-    let stateToSave = this.getStateToSave()
-
-    let stateJsonString = JSON.stringify(stateToSave)
-    let stateBuffer = new Buffer(stateJsonString)
-
-    let headerBuffer = new Buffer(16)
-
-    headerBuffer.writeUInt8(this.PROJECT_FILE_ID.charCodeAt(0), 0)
-    headerBuffer.writeUInt8(this.PROJECT_FILE_ID.charCodeAt(1), 1)
-    headerBuffer.writeUInt8(this.PROJECT_FILE_ID.charCodeAt(2), 2)
-    headerBuffer.writeUInt8(this.PROJECT_FILE_ID.charCodeAt(3), 3)
-    headerBuffer.writeUInt32LE(this.PROJECT_FILE_VERSION, 4)
-    headerBuffer.writeUInt32LE(stateBuffer.length, 8)
-    headerBuffer.writeUInt32LE(imageData ? imageData.length : 0, 12)
-
-    let file = openSync(path, 'w')
-    writeSync(file, headerBuffer)
-    writeSync(file, stateBuffer)
-    if (imageData) {
-      writeSync(file, imageData)
+    const { project, imageData } = this.getStateToSave()
+    try {
+      await window.fspy.writeProjectFile(path, JSON.stringify(project), imageData)
+    } catch (error) {
+      window.fspy.showErrorBox('Failed to save project', String(error))
+      return
     }
-    closeSync(file)
     dispatch(setProjectFilePath(path))
   }
 
   static loadExample(dispatch: Dispatch<AppAction>) {
-    this.load(this.exampleProjectPath, dispatch, true)
+    return this.load(window.fspy.appInfo.exampleProjectPath, dispatch, true)
   }
 
-  static load(path: string, dispatch: Dispatch<AppAction>, isExampleProject: boolean) {
-    if (!this.isProjectFile(path)) {
-      remote.dialog.showErrorBox(// TODO: proper modal
-        'Failed to load project',
-        'This does not appear to be a valid project file'
-      )
-    } else {
-      let buffer = new Buffer(0)
-      try {
-        buffer = readFileSync(path)
-      } catch {
-        remote.dialog.showErrorBox(// TODO: proper modal
-          'Failed to load image data',
-          'Could not load the image data contained in the project file'
-        )
-        return
-      }
-
-      let headerSize = 16
-      let projectFileVersion = buffer.readUInt32LE(4)
-      if (projectFileVersion != this.PROJECT_FILE_VERSION) {
-        remote.dialog.showErrorBox(// TODO: proper modal
-          'Failed to load project',
-          'Version ' + projectFileVersion + ' project files are not compatible with this version of fSpy.'
-        )
-      } else {
-        let stateStringSize = buffer.readUInt32LE(8)
-        let stateStringBuffer = buffer.slice(headerSize, headerSize + stateStringSize)
-        let stateString = stateStringBuffer.toString()
-        let imageBufferSize = buffer.readUInt32LE(12)
-        let imageBuffer: Buffer | null = null
-        if (imageBufferSize > 0) {
-          imageBuffer = buffer.slice(headerSize + stateStringSize)
-        }
-
-        let loadedState: SavedState = JSON.parse(stateString)
-        if (loadedState.cameraParameters === undefined) {
-          loadedState.cameraParameters = null
-        }
-        if (loadedState.resultDisplaySettings === undefined) {
-          loadedState.resultDisplaySettings = defaultResultDisplaySettings
-        }
-
-        // Earlier versions had yards as a reference distance unit. Switch to feet
-        // if that's the case
-        const distanceUnitString = loadedState.calibrationSettingsBase.referenceDistanceUnit.toString()
-        if (distanceUnitString == 'Yards') {
-          loadedState.calibrationSettingsBase.referenceDistanceUnit = ReferenceDistanceUnit.Feet
-          loadedState.calibrationSettingsBase.referenceDistance *= 3.0 // 3 feet per yard
-        }
-
-        // Make sure the stored camera preset still exists. If not, fall back to
-        // custom camera preset
-        const cameraPresetId = loadedState.calibrationSettingsBase.cameraData.presetId
-        if (cameraPresetId) {
-          if (cameraPresets[cameraPresetId] === undefined) {
-            loadedState.calibrationSettingsBase.cameraData.presetId = null
-          }
-        }
-
-        // Fix old files not storing camera preset data
-        if (loadedState.calibrationSettingsBase.cameraData.presetData === undefined) {
-          loadedState.calibrationSettingsBase.cameraData.presetData = null
-          const presetId = loadedState.calibrationSettingsBase.cameraData.presetId
-          if (presetId) {
-            const preset = cameraPresets[presetId]
-            if (preset) {
-              loadedState.calibrationSettingsBase.cameraData.presetData = preset
-            }
-          }
-        }
-
-        if (imageBuffer) {
-          // There is image data in the project file. Load the image and then load
-          // the state
-          loadImage(
-            imageBuffer,
-            (width: number, height: number, url: string) => {
-              dispatch(
-                loadState(
-                  loadedState,
-                  {
-                    width: width,
-                    height: height,
-                    data: imageBuffer,
-                    url: url
-                  },
-                  path,
-                  isExampleProject
-                )
-              )
-            },
-            () => {
-              remote.dialog.showErrorBox(
-                'Failed to load image data',
-                'Could not load the image data contained in the project file'
-              )
-            }
+  static async load(path: string, dispatch: Dispatch<AppAction>, isExampleProject: boolean) {
+    const result = await window.fspy.readProjectFile(path)
+    if (!result.ok) {
+      switch (result.error) {
+        case 'notProjectFile':
+          window.fspy.showErrorBox(// TODO: proper modal
+            'Failed to load project',
+            'This does not appear to be a valid project file'
           )
-        } else {
-          // There is no image data in the project file. Load the state
-          // and blank image data
-          dispatch(
-            loadState(
-              loadedState,
-              {
-                width: null,
-                height: null,
-                data: null,
-                url: null
-              },
-              path,
-              isExampleProject
-            )
+          break
+        case 'readFailed':
+          window.fspy.showErrorBox(// TODO: proper modal
+            'Failed to load project',
+            'Could not read the project file. It may be damaged.'
           )
-        }
+          break
+        case 'unsupportedVersion':
+          window.fspy.showErrorBox(// TODO: proper modal
+            'Failed to load project',
+            'Version ' + result.version + ' project files are not compatible with this version of fSpy.'
+          )
+          break
       }
+      return
     }
-  }
 
-  static isProjectFile(path: string): boolean {
-    let file = 0
+    let project: SavedProject
     try {
-      file = openSync(path, 'r')
+      project = result.version === 1
+        ? this.projectFromVersion1(JSON.parse(result.stateJson), result.images.length > 0)
+        : JSON.parse(result.stateJson)
     } catch {
-      return false
+      window.fspy.showErrorBox('Failed to load project', 'The project data could not be read')
+      return
     }
 
-    let buffer = new Buffer(4)
-    readSync(file, buffer, 0, 4, 0)
-    closeSync(file)
-    let fileId = [
-      buffer.readUInt8(0),
-      buffer.readUInt8(1),
-      buffer.readUInt8(2),
-      buffer.readUInt8(3)
-    ]
-    for (let i = 0; i < fileId.length; i++) {
-      if (fileId[i] != this.PROJECT_FILE_ID.charCodeAt(i)) {
-        return false
+    const savedImages = project.images.map(saved => this.migrate(saved))
+    const cameras = project.cameras?.length
+      ? project.cameras.map(camera => this.migrateCamera(camera))
+      : this.camerasFromImageSettings(savedImages)
+
+    let images: ImageDocument[]
+    try {
+      images = await Promise.all(savedImages.map(async (saved, i) => {
+        return this.imageDocument(saved, await this.imageState(result.images[i]))
+      }))
+    } catch {
+      window.fspy.showErrorBox(
+        'Failed to load image data',
+        'Could not load the image data contained in the project file'
+      )
+      return
+    }
+
+    // The project has one unit (older files could have one per image)
+    const unit = images[0]?.calibrationSettingsBase.referenceDistanceUnit
+    if (unit) {
+      images = images.map(image => image.calibrationSettingsBase.referenceDistanceUnit === unit
+        ? image
+        : { ...image, calibrationSettingsBase: { ...image.calibrationSettingsBase, referenceDistanceUnit: unit } })
+    }
+
+    dispatch(loadProject(
+      images,
+      images[project.activeImageIndex]?.id ?? null,
+      cameras,
+      project.markers ?? [],
+      { ...defaultResultDisplaySettings, ...project.resultDisplaySettings },
+      path,
+      isExampleProject
+    ))
+  }
+
+  /** A version 1 file holds a single image project */
+  private static projectFromVersion1(state: SavedState, hasImageData: boolean): SavedProject {
+    return {
+      activeImageIndex: 0,
+      resultDisplaySettings: state.resultDisplaySettings,
+      images: hasImageData
+        ? [{
+            ...state,
+            id: newImageId(),
+            fileName: null,
+            imageWidth: null,
+            imageHeight: null
+          }]
+        : []
+    }
+  }
+
+  private static async imageState(data: Uint8Array | undefined): Promise<ImageState> {
+    if (!data || data.length === 0) {
+      return defaultImageState
+    }
+    const { width, height, url } = await loadImageAsync(data)
+    return { width, height, url, data }
+  }
+
+  /**
+   * Files saved before cameras existed store camera settings in each image.
+   * Create a camera for each distinct set of settings, and assign the images
+   * to them (sets cameraId)
+   */
+  private static camerasFromImageSettings(images: SavedImage[]): CameraConfig[] {
+    const cameras: CameraConfig[] = []
+    const cameraIdBySettings = new Map<string, string>()
+    for (const image of images) {
+      const settings = cameraSettingsFromImage(image)
+      const key = JSON.stringify(settings)
+      let cameraId = cameraIdBySettings.get(key)
+      if (!cameraId) {
+        cameraId = newCameraId()
+        cameras.push({ ...settings, id: cameraId, name: defaultCameraName(settings, cameras) })
+        cameraIdBySettings.set(key, cameraId)
+      }
+      image.cameraId = cameraId
+    }
+    return cameras
+  }
+
+  private static migrateCamera(camera: CameraConfig): CameraConfig {
+    // Make sure the preset still exists
+    const presetId = camera.cameraData.presetId
+    if (presetId && cameraPresets[presetId] === undefined) {
+      return { ...camera, cameraData: { ...camera.cameraData, presetId: null, presetData: null } }
+    }
+    return camera
+  }
+
+  private static imageDocument(saved: SavedImage, image: ImageState): ImageDocument {
+    return {
+      id: saved.id || newImageId(),
+      cameraId: saved.cameraId ?? '',
+      markerPositions: saved.markerPositions ?? {},
+      originIsPlaced: saved.originIsPlaced ?? true,
+      // Older files don't have it: read it from the image data
+      exif: saved.exif !== undefined ? saved.exif : (image.data ? readExif(image.data) : null),
+      fileName: saved.fileName ?? null,
+      image,
+      globalSettings: saved.globalSettings,
+      calibrationSettingsBase: saved.calibrationSettingsBase,
+      calibrationSettings1VP: saved.calibrationSettings1VP,
+      calibrationSettings2VP: saved.calibrationSettings2VP,
+      controlPointsStateBase: saved.controlPointsStateBase,
+      controlPointsState1VP: saved.controlPointsState1VP,
+      controlPointsState2VP: saved.controlPointsState2VP,
+      // Recomputed by the solver once loaded
+      solverResult: defaultSolverResult
+    }
+  }
+
+  /** Upgrades per-image state saved by older versions of fSpy */
+  private static migrate(saved: SavedImage): SavedImage {
+    const loadedState = structuredClone(saved)
+
+    // Earlier versions had yards as a reference distance unit. Switch to feet
+    // if that's the case
+    const distanceUnitString = loadedState.calibrationSettingsBase.referenceDistanceUnit.toString()
+    if (distanceUnitString == 'Yards') {
+      loadedState.calibrationSettingsBase.referenceDistanceUnit = ReferenceDistanceUnit.Feet
+      loadedState.calibrationSettingsBase.referenceDistance *= 3.0 // 3 feet per yard
+    }
+
+    // Make sure the stored camera preset still exists. If not, fall back to
+    // custom camera preset
+    const cameraPresetId = loadedState.calibrationSettingsBase.cameraData.presetId
+    if (cameraPresetId) {
+      if (cameraPresets[cameraPresetId] === undefined) {
+        loadedState.calibrationSettingsBase.cameraData.presetId = null
       }
     }
 
-    return true
+    // Fix old files not storing camera preset data
+    if (loadedState.calibrationSettingsBase.cameraData.presetData === undefined) {
+      loadedState.calibrationSettingsBase.cameraData.presetData = null
+      const presetId = loadedState.calibrationSettingsBase.cameraData.presetId
+      if (presetId) {
+        const preset = cameraPresets[presetId]
+        if (preset) {
+          loadedState.calibrationSettingsBase.cameraData.presetData = preset
+        }
+      }
+    }
+
+    return loadedState
   }
 }

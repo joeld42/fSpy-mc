@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "fspy_importer"
+version = "2.0.0"
+name = "fSpy Importer"
+tagline = "Import cameras, background images and markers from fSpy projects"
+maintainer = "fSpy contributors"
+type = "add-on"
+
+tags = ["Camera", "Import-Export"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Import fSpy project files"

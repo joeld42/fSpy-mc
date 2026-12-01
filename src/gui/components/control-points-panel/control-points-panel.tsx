@@ -18,12 +18,11 @@
 
 import * as React from 'react'
 import { Stage, Layer, Group } from 'react-konva'
-import Measure, { ContentRect } from 'react-measure'
 import Point2D from '../../solver/point-2d'
 import AABB from '../../solver/aabb'
 import { ControlPointsContainerCallbacks } from '../../containers/control-points-container'
 import OriginControl from '../../components/control-points-panel/origin-control'
-import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP, VanishingPointControlState, ControlPointPairState, ControlPointPairIndex } from '../../types/control-points-state'
+import { ControlPointState, ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP, VanishingPointControlState, ControlPointPairState, ControlPointPairIndex } from '../../types/control-points-state'
 import { GlobalSettings, CalibrationMode } from '../../types/global-settings'
 import { ImageState } from '../../types/image-state'
 import VanishingPointControl from './vanishing-point-control'
@@ -39,6 +38,10 @@ import Solver from '../../solver/solver'
 import MathUtil from '../../solver/math-util'
 import AABBOps from '../../solver/aabb-ops'
 import MagnifyingGlass from './magnifying-glass'
+import MarkerControl from './marker-control'
+import PredictedPoints, { PredictedPoint } from './predicted-points'
+import { ORIGIN_MARKER_ID } from '../../solver/alignment'
+import { Marker } from '../../types/marker'
 
 interface ControlPointsPanelState {
   width: number | undefined
@@ -64,6 +67,15 @@ export interface ControlPointsPanelProps {
   solverResult: SolverResult
 
   applyImagePadding: boolean
+
+  /** The project's markers, and where they are in this image */
+  markers: Marker[]
+  markerPositions: { [markerId: string]: ControlPointState }
+  selectedMarkerId: string | null
+  /** Whether the origin is visible in this image */
+  originIsPlaced: boolean
+  /** Where the alignment of the images puts the origin and markers in this image, relative coordinates */
+  predictedPositions: { [markerId: string]: ControlPointState }
 }
 
 export default class ControlPointsPanel extends React.Component<ControlPointsPanelProps, ControlPointsPanelState> {
@@ -82,33 +94,49 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
     }
   }
 
+  private imagePanelRef = React.createRef<HTMLDivElement>()
+  private resizeObserver: ResizeObserver | null = null
+
   componentDidMount() {
-    document.addEventListener('mouseup', (_) => {
-      this.setState({
-        ...this.state,
-        isDraggingControlPoint: false
+    document.addEventListener('mouseup', this.handleMouseUp)
+    document.addEventListener('keydown', this.handleKeyDown)
+    document.addEventListener('keyup', this.handleKeyUp)
+
+    // Keep the Konva stage the same size as the image panel
+    const imagePanel = this.imagePanelRef.current
+    if (imagePanel) {
+      this.resizeObserver = new ResizeObserver(() => {
+        const bounds = imagePanel.getBoundingClientRect()
+        if (bounds.width !== this.state.width || bounds.height !== this.state.height) {
+          this.setState({ width: bounds.width, height: bounds.height })
+        }
       })
-    })
-    document.addEventListener('keydown', (event) => {
-      if (event.key == 'Shift') {
-        this.setState({
-          ...this.state,
-          shiftIsDown: true
-        })
-      }
-    })
-    document.addEventListener('keyup', (event) => {
-      if (event.key == 'Shift') {
-        this.setState({
-          ...this.state,
-          shiftIsDown: false
-        })
-      }
-    })
+      this.resizeObserver.observe(imagePanel)
+    }
   }
 
   componentWillUnmount() {
-    //
+    document.removeEventListener('mouseup', this.handleMouseUp)
+    document.removeEventListener('keydown', this.handleKeyDown)
+    document.removeEventListener('keyup', this.handleKeyUp)
+    this.resizeObserver?.disconnect()
+    this.resizeObserver = null
+  }
+
+  private handleMouseUp = () => {
+    this.setState({ isDraggingControlPoint: false })
+  }
+
+  private handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key == 'Shift') {
+      this.setState({ shiftIsDown: true })
+    }
+  }
+
+  private handleKeyUp = (event: KeyboardEvent) => {
+    if (event.key == 'Shift') {
+      this.setState({ shiftIsDown: false })
+    }
   }
 
   render() {
@@ -120,28 +148,9 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
     let is1VPMode = this.props.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint
     return (
       <div id='center-panel'>
-        <Measure
-          client
-          bounds
-          offset
-          onResize={(contentRect: ContentRect) => {
-            let newWidth = contentRect.bounds !== undefined ? contentRect.bounds.width : undefined
-            let newHeight = contentRect.bounds !== undefined ? contentRect.bounds.height : undefined
-            this.setState({
-              ...this.state,
-              width: newWidth,
-              height: newHeight
-            })
-          }}
-        >
-          {({ measureRef }) => {
-            return (<div id='image-panel' ref={measureRef} >
-              {hasImage ? this.renderImageAndControlPoints(width, height, is1VPMode) : null }
-            </div>
-            )
-          }
-          }
-        </Measure>
+        <div id='image-panel' ref={this.imagePanelRef}>
+          {hasImage ? this.renderImageAndControlPoints(width, height, is1VPMode) : null}
+        </div>
       </div>
     )
   }
@@ -170,7 +179,6 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
       }
 
       this.setState({
-        ...this.state,
         isDraggingControlPoint: true,
         magnifyingGlassPosition: magnifyingGlassPosition
       })
@@ -190,6 +198,7 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
             {this.render3DOverlay()}
             {is1VPMode ? this.render1VPControlPoints() : this.render2VPControlPoints()}
             {this.renderCommonControlPoints()}
+            {this.renderMarkers()}
           </Layer>
         </Stage>
         {this.renderMagnifyingGlass()}
@@ -258,6 +267,57 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
     )
   }
 
+  // Drawn last, on top of the other controls
+  private renderMarkers() {
+    const predicted = this.props.predictedPositions
+    const points: PredictedPoint[] = []
+    if (predicted[ORIGIN_MARKER_ID]) {
+      points.push({
+        id: ORIGIN_MARKER_ID,
+        name: 'Origin',
+        color: Palette.originColor,
+        predicted: this.rel2AbsPoint(predicted[ORIGIN_MARKER_ID]),
+        placed: this.props.originIsPlaced ? this.rel2AbsPoint(this.props.controlPointsStateBase.origin) : null
+      })
+    }
+    for (const marker of this.props.markers) {
+      if (predicted[marker.id]) {
+        const placed = this.props.markerPositions[marker.id]
+        points.push({
+          id: marker.id,
+          name: marker.name,
+          color: marker.color,
+          predicted: this.rel2AbsPoint(predicted[marker.id]),
+          placed: placed ? this.rel2AbsPoint(placed) : null
+        })
+      }
+    }
+    return (
+      <Group>
+        <PredictedPoints points={points} />
+        {this.props.markers.map(marker => {
+          const position = this.props.markerPositions[marker.id]
+          if (!position) {
+            return null
+          }
+          return (
+            <MarkerControl
+              key={marker.id}
+              marker={marker}
+              absolutePosition={this.rel2AbsPoint(position)}
+              isSelected={marker.id === this.props.selectedMarkerId}
+              onPress={() => this.props.callbacks.onMarkerPress(marker.id)}
+              onDrag={(absolutePosition: Point2D) => {
+                this.didDragControlPoint(absolutePosition)
+                this.props.callbacks.onMarkerDrag(marker.id, this.abs2RelPoint(absolutePosition))
+              }}
+            />
+          )
+        })}
+      </Group>
+    )
+  }
+
   private renderCommonControlPoints() {
     return (
       <Group>
@@ -279,15 +339,19 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
             )
           }}
         />
-        <OriginControl
-          absolutePosition={this.rel2AbsPoint(this.props.controlPointsStateBase.origin)}
-          dragCallback={(absolutePosition: Point2D) => {
-            this.didDragControlPoint(absolutePosition)
-            this.props.callbacks.onOriginDrag(
-              this.abs2RelPoint(absolutePosition)
+        {this.props.originIsPlaced
+          ? (
+            <OriginControl
+              absolutePosition={this.rel2AbsPoint(this.props.controlPointsStateBase.origin)}
+              dragCallback={(absolutePosition: Point2D) => {
+                this.didDragControlPoint(absolutePosition)
+                this.props.callbacks.onOriginDrag(
+                  this.abs2RelPoint(absolutePosition)
+                )
+              }}
+            />
             )
-          }}
-        />
+          : null}
         {this.renderReferenceDistanceControl()}
       </Group>
     )

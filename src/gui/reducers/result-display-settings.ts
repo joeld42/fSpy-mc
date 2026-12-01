@@ -46,10 +46,10 @@ export function resultDisplaySettings(state: ResultDisplaySettings | undefined, 
         ...state,
         displayAbsoluteFocalLength: action.displayAbsoluteFocalLength
       }
-    case ActionTypes.LOAD_STATE:
+    case ActionTypes.LOAD_PROJECT:
       return {
         ...state,
-        ...action.savedState.resultDisplaySettings
+        ...action.resultDisplaySettings
       }
     case ActionTypes.LOAD_DEFAULT_STATE:
       return {

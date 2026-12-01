@@ -29,6 +29,7 @@ export interface CameraPresetFormProps {
   cameraData: CameraData
   onCameraPresetChange(cameraPreset: string | null): void
   onSensorSizeChange(width: number | undefined, height: number | undefined): void
+  children?: React.ReactNode
 }
 
 export default class CameraPresetForm extends React.PureComponent<CameraPresetFormProps> {

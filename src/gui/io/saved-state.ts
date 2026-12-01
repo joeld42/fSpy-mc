@@ -22,6 +22,10 @@ import { ControlPointsStateBase, ControlPointsState1VP, ControlPointsState2VP } 
 import { CameraParameters } from '../solver/solver-result'
 import { ResultDisplaySettings } from '../types/result-display-settings'
 
+/**
+ * The JSON state of a version 1 (single image) project file. Also the
+ * input format of the CLI. Version 2 files use SavedProject
+ */
 export default interface SavedState {
   globalSettings: GlobalSettings
 

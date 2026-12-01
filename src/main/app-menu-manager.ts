@@ -82,7 +82,7 @@ export default class AppMenuManager {
     }
 
     let openImageItem = {
-      label: 'Open image',
+      label: 'Add Images…',
       id: 'open-image',
       accelerator: 'CommandOrControl+Shift+O',
       click: () => {
@@ -186,22 +186,29 @@ export default class AppMenuManager {
   }
 
   setOpenImageItemEnabled(enabled: boolean) {
-    this.menu.getMenuItemById('open-image').enabled = enabled
+    this.setItemEnabled('open-image', enabled)
   }
 
   setSaveItemEnabled(enabled: boolean) {
-    this.menu.getMenuItemById('save').enabled = enabled
+    this.setItemEnabled('save', enabled)
   }
 
   setSaveAsItemEnabled(enabled: boolean) {
-    this.menu.getMenuItemById('save-as').enabled = enabled
+    this.setItemEnabled('save-as', enabled)
   }
 
   setEnterFullScreenItemEnabled(enabled: boolean) {
-    this.menu.getMenuItemById('enter-full-screen').enabled = enabled
+    this.setItemEnabled('enter-full-screen', enabled)
   }
 
   setExitFullScreenItemEnabled(enabled: boolean) {
-    this.menu.getMenuItemById('exit-full-screen').enabled = enabled
+    this.setItemEnabled('exit-full-screen', enabled)
+  }
+
+  private setItemEnabled(id: string, enabled: boolean) {
+    const item = this.menu.getMenuItemById(id)
+    if (item) {
+      item.enabled = enabled
+    }
   }
 }

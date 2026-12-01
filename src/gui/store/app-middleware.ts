@@ -16,24 +16,29 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { Middleware } from 'redux'
+import { Middleware, Action } from 'redux'
 import { StoreState } from '../types/store-state'
 import { actionTypesTriggeringRecalculation, recalculateCalibrationResult, actionTypesSettingNeedsSaveFlag, setProjectHasUnsavedChanges } from '../actions'
 import store from './store'
 
-// Middleware for requesting calibration result recalculation for
-// action types matching a set of given types
-export const appMiddleware: Middleware<{}, StoreState> = _ => next => action => {
+// Middleware that recalculates the calibration result and sets the unsaved
+// changes flag after actions that call for it.
+//
+// Both happen synchronously, right after the action has been reduced, so
+// that the store settles within the same input event and React renders once.
+// (When they were deferred, every drag event caused several renders, and
+// the solved lines and overlays lagged a step behind the dragged point.)
+export const appMiddleware: Middleware<{}, StoreState> = _ => next => (action) => {
+  const { type } = action as Action<string>
+  const result = next(action)
 
-  if (actionTypesTriggeringRecalculation.indexOf(action.type) >= 0) {
+  if (actionTypesTriggeringRecalculation.indexOf(type as any) >= 0) {
     store.dispatch<any>(recalculateCalibrationResult())
   }
 
-  if (actionTypesSettingNeedsSaveFlag.indexOf(action.type) >= 0) {
-    setTimeout(() => {
-      store.dispatch(setProjectHasUnsavedChanges())
-    })
+  if (actionTypesSettingNeedsSaveFlag.indexOf(type as any) >= 0) {
+    store.dispatch(setProjectHasUnsavedChanges())
   }
 
-  return next(action)
+  return result
 }

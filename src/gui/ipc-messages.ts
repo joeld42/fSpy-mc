@@ -24,6 +24,11 @@ export class SpecifyProjectPathMessage {
   static readonly type = 'SpecifyProjectPathMessage'
 }
 
+// Show the dialog for adding images to the project
+export class RequestAddImagesMessage {
+  static readonly type = 'RequestAddImagesMessage'
+}
+
 export class SpecifyExportPathMessage {
   static readonly type = 'SpecifyExportPathMessage'
   readonly data: any

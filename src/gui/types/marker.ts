@@ -16,20 +16,27 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ActionTypes } from './../actions'
-import { AnyAction } from 'redux'
-import { SolverResult } from '../solver/solver-result'
-import { defaultSolverResult } from '../defaults/solver-result'
-
-export function solverResult(state: SolverResult | undefined, action: AnyAction): SolverResult {
-  if (state === undefined) {
-    return defaultSolverResult
-  }
-
-  switch (action.type) {
-    case ActionTypes.SET_SOLVER_RESULT:
-      return action.result
-  }
-
-  return state
+/**
+ * A point in the scene that can be placed in several images, marking the
+ * same physical point in each. Where it is in each image is stored in
+ * ImageDocument.markerPositions
+ */
+export interface Marker {
+  id: string
+  name: string
+  /** CSS color, for drawing */
+  color: string
 }
+
+// Distinct from the axis (red, green, blue), principal point (orange) and
+// reference distance (yellow) colors
+export const markerColors = [
+  '#E040FB', // magenta
+  '#00E5FF', // cyan
+  '#B388FF', // violet
+  '#FF6FAE', // pink
+  '#1DE9B6', // teal
+  '#C6FF00', // lime
+  '#FF9E80', // salmon
+  '#82B1FF' // light blue
+]

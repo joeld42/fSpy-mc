@@ -19,12 +19,14 @@
 import * as React from 'react'
 import { ImageState } from '../types/image-state'
 import { StoreState } from '../types/store-state'
-import { ControlPointsState1VP, ControlPointsState2VP, ControlPointPairIndex, ControlPointsStateBase } from '../types/control-points-state'
+import { activeImage } from '../store/selectors'
+import { ControlPointsState1VP, ControlPointsState2VP, ControlPointPairIndex, ControlPointsStateBase, ControlPointState } from '../types/control-points-state'
 import { connect } from 'react-redux'
 import { GlobalSettings } from '../types/global-settings'
 import ControlPointsPanel from '../components/control-points-panel/control-points-panel'
 import Point2D from '../solver/point-2d'
-import { AppAction, setPrincipalPoint, setOrigin, setReferenceDistanceAnchor, adjustHorizon, adjustReferenceDistanceHandle, adjustFirstVanishingPoint, adjustSecondVanishingPoint, adjustThirdVanishingPoint } from '../actions'
+import { AppAction, setPrincipalPoint, setOrigin, setReferenceDistanceAnchor, adjustHorizon, adjustReferenceDistanceHandle, adjustFirstVanishingPoint, adjustSecondVanishingPoint, adjustThirdVanishingPoint, moveMarker, selectMarker } from '../actions'
+import { Marker } from '../types/marker'
 import { CalibrationSettingsBase, CalibrationSettings1VP, CalibrationSettings2VP } from '../types/calibration-settings'
 import { SolverResult } from '../solver/solver-result'
 import { Dispatch } from 'redux'
@@ -53,6 +55,8 @@ export interface ControlPointsContainerCallbacks {
     controlPointIndex: ControlPointPairIndex,
     position: Point2D
   ): void
+  onMarkerDrag(markerId: string, position: Point2D): void
+  onMarkerPress(markerId: string): void
 }
 
 interface ControlPointsContainerProps {
@@ -68,6 +72,11 @@ interface ControlPointsContainerProps {
   controlPointsState2VP: ControlPointsState2VP
   solverResult: SolverResult
   applyImagePadding: boolean
+  markers: Marker[]
+  markerPositions: { [markerId: string]: ControlPointState }
+  selectedMarkerId: string | null
+  originIsPlaced: boolean
+  predictedPositions: { [markerId: string]: ControlPointState }
 }
 
 class ControlPointsContainer extends React.Component<ControlPointsContainerProps & ControlPointsContainerCallbacks> {
@@ -85,23 +94,36 @@ class ControlPointsContainer extends React.Component<ControlPointsContainerProps
         controlPointsState2VP={this.props.controlPointsState2VP}
         solverResult={this.props.solverResult}
         applyImagePadding={this.props.applyImagePadding}
+        markers={this.props.markers}
+        markerPositions={this.props.markerPositions}
+        selectedMarkerId={this.props.selectedMarkerId}
+        originIsPlaced={this.props.originIsPlaced}
+        predictedPositions={this.props.predictedPositions}
       />
     )
   }
 }
 
+const noPredictions = {}
+
 export function mapStateToProps(state: StoreState) {
+  const image = activeImage(state)
   return {
-    imageState: state.image,
-    globalSettings: state.globalSettings,
-    calibrationSettingsBase: state.calibrationSettingsBase,
-    calibrationSettings1VP: state.calibrationSettings1VP,
-    calibrationSettings2VP: state.calibrationSettings2VP,
-    controlPointsStateBase: state.controlPointsStateBase,
-    controlPointsState1VP: state.controlPointsState1VP,
-    controlPointsState2VP: state.controlPointsState2VP,
-    solverResult: state.solverResult,
-    applyImagePadding: state.uiState.sidePanelsAreVisible
+    imageState: image.image,
+    globalSettings: image.globalSettings,
+    calibrationSettingsBase: image.calibrationSettingsBase,
+    calibrationSettings1VP: image.calibrationSettings1VP,
+    calibrationSettings2VP: image.calibrationSettings2VP,
+    controlPointsStateBase: image.controlPointsStateBase,
+    controlPointsState1VP: image.controlPointsState1VP,
+    controlPointsState2VP: image.controlPointsState2VP,
+    solverResult: image.solverResult,
+    applyImagePadding: state.uiState.sidePanelsAreVisible,
+    markers: state.markers,
+    markerPositions: image.markerPositions,
+    selectedMarkerId: state.uiState.selectedMarkerId,
+    originIsPlaced: image.originIsPlaced,
+    predictedPositions: state.alignment.predictedPositions[image.id] ?? noPredictions
   }
 }
 
@@ -153,6 +175,12 @@ export function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
       position: Point2D
     ) => {
       dispatch(adjustHorizon(controlPointIndex, position))
+    },
+    onMarkerDrag: (markerId: string, position: Point2D) => {
+      dispatch(moveMarker(markerId, position))
+    },
+    onMarkerPress: (markerId: string) => {
+      dispatch(selectMarker(markerId))
     }
   }
 }

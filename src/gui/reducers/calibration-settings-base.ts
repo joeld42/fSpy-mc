@@ -16,10 +16,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { CalibrationSettingsBase, CameraData } from '../types/calibration-settings'
+import { CalibrationSettingsBase } from '../types/calibration-settings'
 import { defaultCalibrationSettingsBase } from '../defaults/calibration-settings'
 import { ActionTypes, AppAction } from '../actions'
-import { cameraPresets } from '../solver/camera-presets'
 
 export function calibrationSettingsBase(state: CalibrationSettingsBase | undefined, action: AppAction): CalibrationSettingsBase {
   if (state === undefined) {
@@ -42,38 +41,6 @@ export function calibrationSettingsBase(state: CalibrationSettingsBase | undefin
         ...state,
         referenceDistanceUnit: action.unit
       }
-    case ActionTypes.SET_CAMERA_PRESET:
-      // Update the preset id
-      let newCameraData: CameraData = {
-        ...state.cameraData,
-        presetId: action.cameraPresetId,
-        presetData: null
-      }
-      // Also store the preset data. Not accessed by fSpy internally
-      // but may come in handy for importers etc
-      if (action.cameraPresetId) {
-        const cameraPreset = cameraPresets[action.cameraPresetId]
-        if (cameraPreset) {
-          newCameraData = {
-            ...newCameraData,
-            presetData: cameraPreset
-          }
-        }
-      }
-      return {
-        ...state,
-        cameraData: newCameraData
-      }
-    case ActionTypes.SET_CAMERA_SENSOR_SIZE:
-      let oldCameraData = state.cameraData
-      return {
-        ...state,
-        cameraData: {
-          ...state.cameraData,
-          customSensorWidth: action.width != undefined ? action.width : oldCameraData.customSensorWidth,
-          customSensorHeight: action.height != undefined ? action.height : oldCameraData.customSensorHeight
-        }
-      }
     case ActionTypes.SET_FIRST_VANISHING_POINT_AXIS:
       return {
         ...state,
@@ -84,10 +51,6 @@ export function calibrationSettingsBase(state: CalibrationSettingsBase | undefin
         ...state,
         secondVanishingPointAxis: action.axis
       }
-    case ActionTypes.LOAD_STATE:
-      return action.savedState.calibrationSettingsBase
-    case ActionTypes.LOAD_DEFAULT_STATE:
-      return defaultCalibrationSettingsBase
   }
 
   return state

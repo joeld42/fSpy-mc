@@ -16,28 +16,30 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { GlobalSettings } from './global-settings'
-import { ControlPointsState2VP, ControlPointsState1VP, ControlPointsStateBase } from './control-points-state'
-import { CalibrationSettings2VP, CalibrationSettings1VP, CalibrationSettingsBase } from './calibration-settings'
-import { ImageState } from './image-state'
 import { UIState } from './ui-state'
-import { SolverResult } from '../solver/solver-result'
 import { ResultDisplaySettings } from './result-display-settings'
+import { ImageDocument } from './image-document'
+import { CameraConfig, CameraSolveInfo } from './camera-config'
+import { Marker } from './marker'
+import { AlignmentResult } from '../solver/alignment'
 
 export interface StoreState {
-  globalSettings: GlobalSettings
-
-  calibrationSettingsBase: CalibrationSettingsBase
-  calibrationSettings1VP: CalibrationSettings1VP
-  calibrationSettings2VP: CalibrationSettings2VP
-
-  controlPointsStateBase: ControlPointsStateBase
-  controlPointsState1VP: ControlPointsState1VP
-  controlPointsState2VP: ControlPointsState2VP
-
-  image: ImageState
-
-  solverResult: SolverResult
+  /** The project's images, in display order */
+  images: ImageDocument[]
+  /** The image being edited. null only when there are no images */
+  activeImageId: string | null
+  /** Cameras used by the images. Never empty while there are images */
+  cameras: CameraConfig[]
+  /** Shared focal length solver output, by camera id (shared mode cameras only) */
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
+  /** Markers, in list order. Their positions are stored per image */
+  markers: Marker[]
+  /** How the images are aligned with each other, from the solver */
+  alignment: ProjectAlignment
   resultDisplaySettings: ResultDisplaySettings
   uiState: UIState
 }
+
+export type ProjectAlignment = Pick<AlignmentResult, 'images' | 'markerWorldPositions' | 'predictedPositions' | 'scale'>
+
+export const emptyAlignment: ProjectAlignment = { images: {}, markerWorldPositions: {}, predictedPositions: {}, scale: 'none' }

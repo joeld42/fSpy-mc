@@ -20,18 +20,23 @@ import { CalibrationMode, Overlay3DGuide } from '../types/global-settings'
 import { ControlPointPairIndex } from '../types/control-points-state'
 import { PrincipalPointMode1VP, PrincipalPointMode2VP, Axis, ReferenceDistanceUnit } from '../types/calibration-settings'
 import Point2D from '../solver/point-2d'
-import { StoreState } from '../types/store-state'
+import { StoreState, ProjectAlignment, emptyAlignment } from '../types/store-state'
 import { ThunkAction, ThunkDispatch } from 'redux-thunk'
-import Solver from '../solver/solver'
+import { solveProject } from '../solver/project-solver'
+import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
+import { Marker } from '../types/marker'
+import { ExifInfo } from '../io/exif'
+import { ControlPointState } from '../types/control-points-state'
 import { SolverResult } from '../solver/solver-result'
-import SavedState from '../io/saved-state'
 import { ImageState } from '../types/image-state'
+import { ImageDocument } from '../types/image-document'
+import { ResultDisplaySettings } from '../types/result-display-settings'
 import { OrientationFormat, PrincipalPointFormat, FieldOfViewFormat } from '../types/result-display-settings'
 
 export enum ActionTypes {
   // IO actions
   LOAD_DEFAULT_STATE = 'LOAD_DEFAULT_STATE',
-  LOAD_STATE = 'LOAD_STATE',
+  LOAD_PROJECT = 'LOAD_PROJECT',
   SET_PROJECT_HAS_UNSAVED_CHANGES = 'SET_PROJECT_HAS_UNSAVED_CHANGES',
   SET_PROJECT_FILE_PATH = 'SET_PROJECT_FILE_PATH',
 
@@ -40,8 +45,27 @@ export enum ActionTypes {
   SET_IMAGE_OPACITY = 'SET_IMAGE_OPACITY',
   SET_OVERLAY_3D_GUIDE = 'SET_OVERLAY_3D_GUIDE',
 
-  // Image loading actions
-  SET_IMAGE = 'SET_IMAGE',
+  // Project image actions
+  ADD_IMAGE = 'ADD_IMAGE',
+  REMOVE_IMAGE = 'REMOVE_IMAGE',
+  SET_ACTIVE_IMAGE = 'SET_ACTIVE_IMAGE',
+
+  // Camera actions
+  ADD_CAMERA = 'ADD_CAMERA',
+  REMOVE_CAMERA = 'REMOVE_CAMERA',
+  RENAME_CAMERA = 'RENAME_CAMERA',
+  SET_IMAGE_CAMERA = 'SET_IMAGE_CAMERA',
+  SET_CAMERA_FOCAL_LENGTH_MODE = 'SET_CAMERA_FOCAL_LENGTH_MODE',
+
+  // Marker actions
+  ADD_MARKER = 'ADD_MARKER',
+  REMOVE_MARKER = 'REMOVE_MARKER',
+  RENAME_MARKER = 'RENAME_MARKER',
+  PLACE_MARKER = 'PLACE_MARKER',
+  UNPLACE_MARKER = 'UNPLACE_MARKER',
+  MOVE_MARKER = 'MOVE_MARKER',
+  SELECT_MARKER = 'SELECT_MARKER',
+  SET_ORIGIN_PLACED = 'SET_ORIGIN_PLACED',
 
   // Calibration settings actions
   SET_QUAD_MODE_ENABLED = 'SET_QUAD_MODE_ENABLED',
@@ -69,7 +93,7 @@ export enum ActionTypes {
   ADJUST_REFERENCE_DISTANCE_HANDLE = 'ADJUST_REFERENCE_DISTANCE_HANDLE',
 
   //
-  SET_SOLVER_RESULT = 'SET_SOLVER_RESULT',
+  SET_SOLVER_RESULTS = 'SET_SOLVER_RESULTS',
 
   // Result display settings
   SET_ORIENTATION_DISPLAY_FORMAT = 'SET_ORIENTATION_DISPLAY_FORMAT',
@@ -81,28 +105,11 @@ export enum ActionTypes {
 
 export function recalculateCalibrationResult(): ThunkAction<void, StoreState, void, AppAction> {
   return (dispatch: ThunkDispatch<StoreState, void, AppAction>, getState: () => StoreState) => {
-    setTimeout(() => {
-      let state = getState()
-
-      let result1VP = Solver.solve1VP(
-        state.calibrationSettingsBase,
-        state.calibrationSettings1VP,
-        state.controlPointsStateBase,
-        state.controlPointsState1VP,
-        state.image
-      )
-      let result2VP = Solver.solve2VP(
-        state.calibrationSettingsBase,
-        state.calibrationSettings2VP,
-        state.controlPointsStateBase,
-        state.controlPointsState2VP,
-        state.image
-      )
-
-      let is1VPMode = state.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint
-      dispatch(setSolverResult(is1VPMode ? result1VP : result2VP))
-    },
-    0)
+    // Solving is cheap, so all images are re-solved rather than tracking
+    // which ones changed
+    const state = getState()
+    const { results, cameraSolveInfo, alignment } = solveProject(state.images, state.cameras)
+    dispatch(setSolverResults(results, cameraSolveInfo, alignment))
   }
 }
 
@@ -118,26 +125,35 @@ export function loadDefaultState(): LoadDefaultState {
 }
 
 //
-export interface LoadState {
-  type: ActionTypes.LOAD_STATE,
-  savedState: SavedState,
-  imageState: ImageState,
+export interface LoadProject {
+  type: ActionTypes.LOAD_PROJECT,
+  images: ImageDocument[],
+  activeImageId: string | null,
+  cameras: CameraConfig[],
+  markers: Marker[],
+  resultDisplaySettings: ResultDisplaySettings,
   projectFilePath: string,
   isExampleProject: boolean
 }
 
-export function loadState(
-  savedState: SavedState,
-  imageState: ImageState,
+export function loadProject(
+  images: ImageDocument[],
+  activeImageId: string | null,
+  cameras: CameraConfig[],
+  markers: Marker[],
+  resultDisplaySettings: ResultDisplaySettings,
   projectFilePath: string,
   isExampleProject: boolean
-): LoadState {
+): LoadProject {
   return {
-    type: ActionTypes.LOAD_STATE,
-    savedState: savedState,
-    imageState: imageState,
-    projectFilePath: projectFilePath,
-    isExampleProject: isExampleProject
+    type: ActionTypes.LOAD_PROJECT,
+    images,
+    activeImageId,
+    cameras,
+    markers,
+    resultDisplaySettings,
+    projectFilePath,
+    isExampleProject
   }
 }
 
@@ -205,20 +221,184 @@ export function setOverlay3DGuide(overlay3DGuide: Overlay3DGuide): SetOverlay3DG
 }
 
 //
-export interface SetImage {
-  type: ActionTypes.SET_IMAGE
-  url: string
-  data: Buffer
-  width: number
-  height: number
+export interface AddImage {
+  type: ActionTypes.ADD_IMAGE
+  image: ImageState
+  fileName: string | null
+  exif: ExifInfo | null
 }
-export function setImage(url: string, data: Buffer, width: number, height: number): SetImage {
+
+/**
+ * Adds an image to the project and makes it the active image. Photos with
+ * EXIF camera information get a camera for it (see reducers/root.ts)
+ */
+export function addImage(image: ImageState, fileName: string | null, exif: ExifInfo | null = null): AddImage {
   return {
-    type: ActionTypes.SET_IMAGE,
-    url: url,
-    data: data,
-    width: width,
-    height: height
+    type: ActionTypes.ADD_IMAGE,
+    image,
+    fileName,
+    exif
+  }
+}
+
+export interface RemoveImage {
+  type: ActionTypes.REMOVE_IMAGE
+  imageId: string
+}
+
+export function removeImage(imageId: string): RemoveImage {
+  return {
+    type: ActionTypes.REMOVE_IMAGE,
+    imageId
+  }
+}
+
+/** Adds a camera, copying the active image's camera, and assigns it to the active image */
+export interface AddCamera {
+  type: ActionTypes.ADD_CAMERA
+}
+
+export function addCamera(): AddCamera {
+  return { type: ActionTypes.ADD_CAMERA }
+}
+
+/** Removes a camera. Its images switch to the first remaining camera */
+export interface RemoveCamera {
+  type: ActionTypes.REMOVE_CAMERA
+  cameraId: string
+}
+
+export function removeCamera(cameraId: string): RemoveCamera {
+  return { type: ActionTypes.REMOVE_CAMERA, cameraId }
+}
+
+export interface RenameCamera {
+  type: ActionTypes.RENAME_CAMERA
+  cameraId: string
+  name: string
+}
+
+export function renameCamera(cameraId: string, name: string): RenameCamera {
+  return { type: ActionTypes.RENAME_CAMERA, cameraId, name }
+}
+
+/** Sets the camera of the active image */
+export interface SetImageCamera {
+  type: ActionTypes.SET_IMAGE_CAMERA
+  cameraId: string
+}
+
+export function setImageCamera(cameraId: string): SetImageCamera {
+  return { type: ActionTypes.SET_IMAGE_CAMERA, cameraId }
+}
+
+export interface SetCameraFocalLengthMode {
+  type: ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE
+  cameraId: string
+  focalLengthMode: FocalLengthMode
+}
+
+export function setCameraFocalLengthMode(cameraId: string, focalLengthMode: FocalLengthMode): SetCameraFocalLengthMode {
+  return { type: ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE, cameraId, focalLengthMode }
+}
+
+/** Creates a marker, places it in the active image and selects it */
+export interface AddMarker {
+  type: ActionTypes.ADD_MARKER
+  markerId: string
+}
+
+export function addMarker(markerId: string = crypto.randomUUID()): AddMarker {
+  return { type: ActionTypes.ADD_MARKER, markerId }
+}
+
+/** Deletes a marker from the project, including its positions in all images */
+export interface RemoveMarker {
+  type: ActionTypes.REMOVE_MARKER
+  markerId: string
+}
+
+export function removeMarker(markerId: string): RemoveMarker {
+  return { type: ActionTypes.REMOVE_MARKER, markerId }
+}
+
+export interface RenameMarker {
+  type: ActionTypes.RENAME_MARKER
+  markerId: string
+  name: string
+}
+
+export function renameMarker(markerId: string, name: string): RenameMarker {
+  return { type: ActionTypes.RENAME_MARKER, markerId, name }
+}
+
+/**
+ * Places a marker in the active image and selects it. At the given position
+ * (e.g. where the other images predict it is), or else near the middle
+ */
+export interface PlaceMarker {
+  type: ActionTypes.PLACE_MARKER
+  markerId: string
+  position?: ControlPointState
+}
+
+export function placeMarker(markerId: string, position?: ControlPointState): PlaceMarker {
+  return { type: ActionTypes.PLACE_MARKER, markerId, position }
+}
+
+/**
+ * Sets whether the origin is visible in the active image. When placing it,
+ * an optional position (e.g. where the other images predict it is)
+ */
+export interface SetOriginPlaced {
+  type: ActionTypes.SET_ORIGIN_PLACED
+  placed: boolean
+  position?: ControlPointState
+}
+
+export function setOriginPlaced(placed: boolean, position?: ControlPointState): SetOriginPlaced {
+  return { type: ActionTypes.SET_ORIGIN_PLACED, placed, position }
+}
+
+/** Removes a marker from the active image (it stays in the project) */
+export interface UnplaceMarker {
+  type: ActionTypes.UNPLACE_MARKER
+  markerId: string
+}
+
+export function unplaceMarker(markerId: string): UnplaceMarker {
+  return { type: ActionTypes.UNPLACE_MARKER, markerId }
+}
+
+/** Moves a marker in the active image. Position in relative image coordinates */
+export interface MoveMarker {
+  type: ActionTypes.MOVE_MARKER
+  markerId: string
+  position: ControlPointState
+}
+
+export function moveMarker(markerId: string, position: ControlPointState): MoveMarker {
+  return { type: ActionTypes.MOVE_MARKER, markerId, position }
+}
+
+export interface SelectMarker {
+  type: ActionTypes.SELECT_MARKER
+  markerId: string | null
+}
+
+export function selectMarker(markerId: string | null): SelectMarker {
+  return { type: ActionTypes.SELECT_MARKER, markerId }
+}
+
+export interface SetActiveImage {
+  type: ActionTypes.SET_ACTIVE_IMAGE
+  imageId: string
+}
+
+export function setActiveImage(imageId: string): SetActiveImage {
+  return {
+    type: ActionTypes.SET_ACTIVE_IMAGE,
+    imageId
   }
 }
 
@@ -508,15 +688,23 @@ export function adjustReferenceDistanceHandle(
 }
 
 // Set calibration result
-export interface SetSolverResult {
-  type: ActionTypes.SET_SOLVER_RESULT,
-  result: SolverResult
+export interface SetSolverResults {
+  type: ActionTypes.SET_SOLVER_RESULTS,
+  results: { [imageId: string]: SolverResult }
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
+  alignment: ProjectAlignment
 }
 
-export function setSolverResult(result: SolverResult): SetSolverResult {
+export function setSolverResults(
+  results: { [imageId: string]: SolverResult },
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo } = {},
+  alignment: ProjectAlignment = emptyAlignment
+): SetSolverResults {
   return {
-    type: ActionTypes.SET_SOLVER_RESULT,
-    result: result
+    type: ActionTypes.SET_SOLVER_RESULTS,
+    results,
+    cameraSolveInfo,
+    alignment
   }
 }
 
@@ -583,14 +771,29 @@ export function setSidePanelVisibility(panelsAreVisible: boolean): SetSidePanelV
 
 // Define a type covering all actions
 export type AppAction =
-  LoadState |
+  LoadProject |
   LoadDefaultState |
   SetProjectFilePath |
   SetProjectHasUnsavedChanged |
   SetCalibrationMode |
   SetImageOpacity |
   SetOverlay3DGuide |
-  SetImage |
+  AddImage |
+  RemoveImage |
+  SetActiveImage |
+  AddCamera |
+  RemoveCamera |
+  RenameCamera |
+  SetImageCamera |
+  SetCameraFocalLengthMode |
+  AddMarker |
+  RemoveMarker |
+  RenameMarker |
+  PlaceMarker |
+  UnplaceMarker |
+  MoveMarker |
+  SelectMarker |
+  SetOriginPlaced |
   SetQuadModeEnabled |
   SetPrincipalPointMode1VP |
   SetPrincipalPointMode2VP |
@@ -610,7 +813,7 @@ export type AppAction =
   AdjustFirstVanishingPoint |
   AdjustSecondVanishingPoint |
   AdjustThirdVanishingPoint |
-  SetSolverResult |
+  SetSolverResults |
   SetOrientationDisplayFormat |
   SetFieldOfViewDisplayFormat |
   SetPrincipalPointDisplayFormat |
@@ -620,9 +823,21 @@ export type AppAction =
 // A list of action types that trigger calibration result calculation
 export const actionTypesTriggeringRecalculation: ActionTypes[] = [
   ActionTypes.LOAD_DEFAULT_STATE,
-  ActionTypes.LOAD_STATE,
+  ActionTypes.LOAD_PROJECT,
 
-  ActionTypes.SET_IMAGE,
+  ActionTypes.ADD_IMAGE,
+  ActionTypes.REMOVE_IMAGE,
+  ActionTypes.ADD_CAMERA,
+  ActionTypes.REMOVE_CAMERA,
+  ActionTypes.RENAME_CAMERA,
+  ActionTypes.SET_IMAGE_CAMERA,
+  ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE,
+  ActionTypes.ADD_MARKER,
+  ActionTypes.REMOVE_MARKER,
+  ActionTypes.PLACE_MARKER,
+  ActionTypes.UNPLACE_MARKER,
+  ActionTypes.MOVE_MARKER,
+  ActionTypes.SET_ORIGIN_PLACED,
   ActionTypes.SET_CALIBRATION_MODE,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
@@ -653,7 +868,20 @@ export const actionTypesSettingNeedsSaveFlag: ActionTypes[] = [
   ActionTypes.SET_IMAGE_OPACITY,
   ActionTypes.SET_OVERLAY_3D_GUIDE,
 
-  ActionTypes.SET_IMAGE,
+  ActionTypes.ADD_IMAGE,
+  ActionTypes.REMOVE_IMAGE,
+  ActionTypes.ADD_CAMERA,
+  ActionTypes.REMOVE_CAMERA,
+  ActionTypes.RENAME_CAMERA,
+  ActionTypes.SET_IMAGE_CAMERA,
+  ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE,
+  ActionTypes.ADD_MARKER,
+  ActionTypes.REMOVE_MARKER,
+  ActionTypes.RENAME_MARKER,
+  ActionTypes.PLACE_MARKER,
+  ActionTypes.UNPLACE_MARKER,
+  ActionTypes.MOVE_MARKER,
+  ActionTypes.SET_ORIGIN_PLACED,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
   ActionTypes.SET_REFERENCE_DISTANCE,

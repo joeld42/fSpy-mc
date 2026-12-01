@@ -27,3 +27,6 @@ yarn-error.log*
 *junit.xml
 
 __tests__
+
+# electron-vite output
+/out

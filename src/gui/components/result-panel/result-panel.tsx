@@ -22,7 +22,8 @@ import BulletList, { BulletListType } from './bullet-list'
 import { ImageState } from '../../types/image-state'
 import { SolverResult } from '../../solver/solver-result'
 import CameraPresetForm from '../common/camera-preset-form'
-import { CalibrationSettingsBase, CameraData } from '../../types/calibration-settings'
+import { CalibrationSettingsBase } from '../../types/calibration-settings'
+import PanelSpacer from '../common/panel-spacer'
 import { cameraPresets } from '../../solver/camera-presets'
 import { GlobalSettings, CalibrationMode } from '../../types/global-settings'
 import Dropdown from '../common/dropdown'
@@ -32,6 +33,9 @@ import CoordinatesUtil, { ImageCoordinateFrame } from '../../solver/coordinates-
 import Checkbox from '../settings-panel/checkbox'
 import Solver from '../../solver/solver'
 import strings from '../../strings/strings'
+import { focalLength35mmFromRelative } from '../../io/exif'
+import CameraSelectorContainer from '../../containers/camera-selector-container'
+import AlignmentSummaryContainer from '../../containers/alignment-summary-container'
 
 interface ResultPanelProps {
   globalSettings: GlobalSettings
@@ -39,6 +43,8 @@ interface ResultPanelProps {
   solverResult: SolverResult
   resultDisplaySettings: ResultDisplaySettings
   image: ImageState
+  /** 35 mm equivalent focal length from the photo's EXIF, if known */
+  exifFocalLength35mm: number | null
   onCameraPresetChange(cameraPreset: string | null): void
   onSensorSizeChange(width: number | undefined, height: number | undefined): void
   onFieldOfViewDisplayFormatChanged(displayFormat: FieldOfViewFormat): void
@@ -61,8 +67,10 @@ export default class ResultPanel extends React.PureComponent<ResultPanelProps> {
     return (
       <div>
         <div id='panel-container'>
+          <AlignmentSummaryContainer />
           {this.renderErrors()}
           {this.renderCameraParameters()}
+          {this.renderCameraSection()}
         </div>
       </div>
     )
@@ -302,7 +310,18 @@ export default class ResultPanel extends React.PureComponent<ResultPanelProps> {
           isSelected={displayFocalLength}
           onChange={ (enabled: boolean) => { this.props.onDisplayAbsoluteFocalLengthChanged(enabled) } }
         /></div>
-        { displayFocalLength ? this.renderCameraPresetForm(absoluteFocalLength, cameraData) : null }
+        { displayFocalLength
+          ? (
+            <div style={{ marginTop: '5px' }}>
+              <TableRow value={absoluteFocalLength} title='Value (mm)' />
+              <TableRow
+                value={focalLength35mmFromRelative(cameraParameters.relativeFocalLength, cameraParameters.imageWidth, cameraParameters.imageHeight)}
+                title='35 mm eq.'
+              />
+              {this.props.exifFocalLength35mm !== null ? <TableRow value={this.props.exifFocalLength35mm} title='EXIF (35 eq.)' /> : null}
+            </div>
+            )
+          : null }
         { !proportionsMatch && displayFocalLength ? (<div style={{ marginTop: '5px' }}><BulletList
           messages={
             [ strings.imageSensorProportionsMismatch ]
@@ -313,17 +332,24 @@ export default class ResultPanel extends React.PureComponent<ResultPanelProps> {
     )
   }
 
-  private renderCameraPresetForm(absoluteFocalLength: number, cameraData: CameraData) {
+  // In 2VP mode the camera is chosen here, next to the solved focal length.
+  // (In 1VP mode it's in the settings panel, next to the focal length input.)
+  // Shown even when the image can't be solved, so the camera can be changed
+  private renderCameraSection() {
+    if (this.props.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint) {
+      return null
+    }
     return (
-      <div style={{ marginTop: '5px' }}>
-      <CameraPresetForm
-            absoluteFocalLength={absoluteFocalLength}
-            cameraData={cameraData}
-            onCameraPresetChange={this.props.onCameraPresetChange}
-            onSensorSizeChange={this.props.onSensorSizeChange}
-          >
-        <TableRow value={absoluteFocalLength} title='Value (mm)' />
-      </CameraPresetForm>
+      <div className='panel-section bottom-border'>
+        <div className='panel-group-title'>Camera</div>
+        <CameraSelectorContainer />
+        <PanelSpacer />
+        <CameraPresetForm
+          absoluteFocalLength={0}
+          cameraData={this.props.calibrationSettings.cameraData}
+          onCameraPresetChange={this.props.onCameraPresetChange}
+          onSensorSizeChange={this.props.onSensorSizeChange}
+        />
       </div>
     )
   }

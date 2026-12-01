@@ -46,7 +46,6 @@ export default class NumericInputField extends React.Component<NumericInputField
 
   handleChange(event: any) {
     this.setState({
-      ...this.state,
       editedValue: event.target.value,
       editedValueIsValid: this.numericValue(event.target.value) !== undefined
     })
@@ -142,7 +141,6 @@ export default class NumericInputField extends React.Component<NumericInputField
 
   private beginEditing() {
     this.setState({
-      ...this.state,
       isEditing: true,
       editedValue: this.props.value.toString(),
       editedValueIsValid: true
@@ -151,7 +149,6 @@ export default class NumericInputField extends React.Component<NumericInputField
 
   private finishEditing() {
     this.setState({
-      ...this.state,
       isEditing: false
     })
     let numericValue = this.numericValue(this.state.editedValue)
@@ -160,7 +157,6 @@ export default class NumericInputField extends React.Component<NumericInputField
 
   private cancelEditing() {
     this.setState({
-      ...this.state,
       isEditing: false
     })
   }

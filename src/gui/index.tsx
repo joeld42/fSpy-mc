@@ -16,16 +16,41 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import * as React from 'react'
-import * as ReactDOM from 'react-dom'
+// Must come before anything that imports React, see the file
+import './dev-performance'
+import { createRoot } from 'react-dom/client'
 import App from './App'
 import store from './store/store'
 import { Provider } from 'react-redux'
 import './index.css'
+import ProjectFile from './io/project-file'
 
-ReactDOM.render(
+// Images are displayed through object URLs. Release them when images
+// leave the project (removed, new project, another project opened)
+let imageUrls = new Set<string>()
+store.subscribe(() => {
+  const urls = new Set<string>()
+  for (const image of store.getState().images) {
+    if (image.image.url) {
+      urls.add(image.image.url)
+    }
+  }
+  for (const url of imageUrls) {
+    if (!urls.has(url)) {
+      URL.revokeObjectURL(url)
+    }
+  }
+  imageUrls = urls
+})
+
+// Dev builds only: inspect and drive the app from the DevTools console,
+// e.g. fspyDebug.store.getState()
+if (import.meta.env.DEV) {
+  (window as any).fspyDebug = { store, ProjectFile }
+}
+
+createRoot(document.getElementById('root') as HTMLElement).render(
   <Provider store={store}>
     <App />
-  </Provider>,
-  document.getElementById('root') as HTMLElement
+  </Provider>
 )

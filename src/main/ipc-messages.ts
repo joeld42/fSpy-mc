@@ -46,12 +46,13 @@ export class SaveProjectAsMessage {
   }
 }
 
+// Add images to the project
 export class OpenImageMessage {
   static readonly type = 'openImage'
-  readonly filePath: string
+  readonly filePaths: string[]
 
-  constructor(filePath: string) {
-    this.filePath = filePath
+  constructor(filePaths: string[]) {
+    this.filePaths = filePaths
   }
 }
 

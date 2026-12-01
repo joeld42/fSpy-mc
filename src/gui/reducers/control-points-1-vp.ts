@@ -17,7 +17,7 @@
  */
 
 import { ActionTypes, AppAction } from '../actions'
-import { ControlPointsState1VP } from '../types/control-points-state'
+import { ControlPointsState1VP, ControlPointPairState } from '../types/control-points-state'
 import { defaultControlPointsState1VP } from '../defaults/control-points-state'
 
 export function controlPointsState1VP(state: ControlPointsState1VP | undefined, action: AppAction): ControlPointsState1VP {
@@ -29,16 +29,12 @@ export function controlPointsState1VP(state: ControlPointsState1VP | undefined, 
 
   switch (action.type) {
     case ActionTypes.ADJUST_HORIZON:
-      let updatedHorizon = { ...state.horizon }
+      const updatedHorizon: ControlPointPairState = [state.horizon[0], state.horizon[1]]
       updatedHorizon[action.controlPointIndex] = action.position
       return {
         ...state,
         horizon: updatedHorizon
       }
-    case ActionTypes.LOAD_STATE:
-      return action.savedState.controlPointsState1VP
-    case ActionTypes.LOAD_DEFAULT_STATE:
-      return defaultControlPointsState1VP
   }
 
   return state
