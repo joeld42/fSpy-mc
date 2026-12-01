@@ -485,7 +485,7 @@ function createWindow() {
     }
 
     if (process.platform !== 'darwin') {
-      title += ' - fSpy'
+      title += ` - ${app.name}`
     }
 
     window.setTitle(title)

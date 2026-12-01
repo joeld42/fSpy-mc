@@ -1,6 +1,6 @@
 {
   "name": "fspy",
-  "version": "1.1.0-beta.3",
+  "version": "1.2.0",
   "main": "out/main/index.js",
   "homepage": "https://fspy.io",
   "repository": {
@@ -58,8 +58,8 @@
       "repo": "fSpy",
       "publishAutoUpdate": false
     },
-    "productName": "fSpy",
-    "appId": "com.stuffmatic.fspy",
+    "productName": "fSpy-mc",
+    "appId": "com.stuffmatic.fspy-mc",
     "mac": {
       "target": "dmg",
       "category": "public.app-category.utilities"
