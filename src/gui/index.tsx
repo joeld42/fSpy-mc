@@ -21,6 +21,31 @@ import App from './App'
 import store from './store/store'
 import { Provider } from 'react-redux'
 import './index.css'
+import ProjectFile from './io/project-file'
+
+// Images are displayed through object URLs. Release them when images
+// leave the project (removed, new project, another project opened)
+let imageUrls = new Set<string>()
+store.subscribe(() => {
+  const urls = new Set<string>()
+  for (const image of store.getState().images) {
+    if (image.image.url) {
+      urls.add(image.image.url)
+    }
+  }
+  for (const url of imageUrls) {
+    if (!urls.has(url)) {
+      URL.revokeObjectURL(url)
+    }
+  }
+  imageUrls = urls
+})
+
+// Dev builds only: inspect and drive the app from the DevTools console,
+// e.g. fspyDebug.store.getState()
+if (import.meta.env.DEV) {
+  (window as any).fspyDebug = { store, ProjectFile }
+}
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <Provider store={store}>

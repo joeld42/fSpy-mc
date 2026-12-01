@@ -23,6 +23,7 @@ import { AppAction, setCameraPreset, setCameraSensorSize, setFieldOfViewDisplayF
 
 import { ImageState } from '../types/image-state'
 import { StoreState } from '../types/store-state'
+import { activeImage } from '../store/selectors'
 import ResultPanel from '../components/result-panel/result-panel'
 import { SolverResult } from '../solver/solver-result'
 import { CalibrationSettingsBase } from '../types/calibration-settings'
@@ -71,13 +72,14 @@ class ResultContainer extends React.PureComponent<ResultContainerProps> {
 }
 
 export function mapStateToProps(state: StoreState) {
+  const image = activeImage(state)
   return {
-    globalSettings: state.globalSettings,
-    calibrationSettings: state.calibrationSettingsBase,
-    calibrationMode: state.globalSettings.calibrationMode,
-    solverResult: state.solverResult,
+    globalSettings: image.globalSettings,
+    calibrationSettings: image.calibrationSettingsBase,
+    calibrationMode: image.globalSettings.calibrationMode,
+    solverResult: image.solverResult,
     resultDisplaySettings: state.resultDisplaySettings,
-    image: state.image
+    image: image.image
   }
 }
 

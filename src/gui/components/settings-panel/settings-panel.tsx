@@ -29,7 +29,7 @@ import CameraPresetForm from './../common/camera-preset-form'
 import Dropdown from '../common/dropdown'
 import { Palette } from '../../style/palette'
 import NumericInputField from '../common/numeric-input-field'
-import { cameraPresets } from '../../solver/camera-presets'
+import CameraSelectorContainer from '../../containers/camera-selector-container'
 
 export default class SettingsPanel extends React.PureComponent<SettingsContainerProps> {
   render() {
@@ -125,17 +125,9 @@ export default class SettingsPanel extends React.PureComponent<SettingsContainer
   }
 
   private render1VPSettings() {
-    const presetId = this.props.calibrationSettingsBase.cameraData.presetId
-    let presetFocalLength: number | undefined
-    if (presetId !== null) {
-      let preset = cameraPresets[presetId]
-      presetFocalLength = preset.focalLength
-    }
-
-    let focalLengthValue = this.props.calibrationSettings1VP.absoluteFocalLength
-    if (presetFocalLength !== undefined) {
-      focalLengthValue = presetFocalLength
-    }
+    // Already the camera preset's or the shared focal length if there is one
+    const focalLengthValue = this.props.calibrationSettings1VP.absoluteFocalLength
+    const focalLengthIsLocked = this.props.focalLengthIsLocked
 
     return (
       <div>
@@ -172,6 +164,8 @@ export default class SettingsPanel extends React.PureComponent<SettingsContainer
           <div className='panel-group-title'>
             Camera data
         </div>
+          <CameraSelectorContainer />
+          <PanelSpacer />
           <CameraPresetForm
             cameraData={this.props.calibrationSettingsBase.cameraData}
             absoluteFocalLength={this.props.calibrationSettings1VP.absoluteFocalLength}
@@ -181,11 +175,11 @@ export default class SettingsPanel extends React.PureComponent<SettingsContainer
             <div>
             Focal length <NumericInputField
               precision={2}
-              isDisabled={presetFocalLength !== undefined}
+              isDisabled={focalLengthIsLocked}
               value={ focalLengthValue }
               onSubmit={this.props.onAbsoluteFocalLengthChange1VP}
             /> mm
-            <input disabled={ presetFocalLength !== undefined } style={{ width: '100%', marginTop: '7px' }} type='range' min='10' max='200' value={focalLengthValue} id='myRange' onChange={ (event) => {
+            <input disabled={ focalLengthIsLocked } style={{ width: '100%', marginTop: '7px' }} type='range' min='10' max='200' value={focalLengthValue} id='myRange' onChange={ (event) => {
               this.props.onAbsoluteFocalLengthChange1VP(parseFloat(event.target.value))
             }} />
           </div>

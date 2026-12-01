@@ -22,16 +22,18 @@ import { PrincipalPointMode1VP, PrincipalPointMode2VP, Axis, ReferenceDistanceUn
 import Point2D from '../solver/point-2d'
 import { StoreState } from '../types/store-state'
 import { ThunkAction, ThunkDispatch } from 'redux-thunk'
-import Solver from '../solver/solver'
+import { solveProject } from '../solver/project-solver'
+import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
 import { SolverResult } from '../solver/solver-result'
-import SavedState from '../io/saved-state'
 import { ImageState } from '../types/image-state'
+import { ImageDocument } from '../types/image-document'
+import { ResultDisplaySettings } from '../types/result-display-settings'
 import { OrientationFormat, PrincipalPointFormat, FieldOfViewFormat } from '../types/result-display-settings'
 
 export enum ActionTypes {
   // IO actions
   LOAD_DEFAULT_STATE = 'LOAD_DEFAULT_STATE',
-  LOAD_STATE = 'LOAD_STATE',
+  LOAD_PROJECT = 'LOAD_PROJECT',
   SET_PROJECT_HAS_UNSAVED_CHANGES = 'SET_PROJECT_HAS_UNSAVED_CHANGES',
   SET_PROJECT_FILE_PATH = 'SET_PROJECT_FILE_PATH',
 
@@ -40,8 +42,17 @@ export enum ActionTypes {
   SET_IMAGE_OPACITY = 'SET_IMAGE_OPACITY',
   SET_OVERLAY_3D_GUIDE = 'SET_OVERLAY_3D_GUIDE',
 
-  // Image loading actions
-  SET_IMAGE = 'SET_IMAGE',
+  // Project image actions
+  ADD_IMAGE = 'ADD_IMAGE',
+  REMOVE_IMAGE = 'REMOVE_IMAGE',
+  SET_ACTIVE_IMAGE = 'SET_ACTIVE_IMAGE',
+
+  // Camera actions
+  ADD_CAMERA = 'ADD_CAMERA',
+  REMOVE_CAMERA = 'REMOVE_CAMERA',
+  RENAME_CAMERA = 'RENAME_CAMERA',
+  SET_IMAGE_CAMERA = 'SET_IMAGE_CAMERA',
+  SET_CAMERA_FOCAL_LENGTH_MODE = 'SET_CAMERA_FOCAL_LENGTH_MODE',
 
   // Calibration settings actions
   SET_QUAD_MODE_ENABLED = 'SET_QUAD_MODE_ENABLED',
@@ -69,7 +80,7 @@ export enum ActionTypes {
   ADJUST_REFERENCE_DISTANCE_HANDLE = 'ADJUST_REFERENCE_DISTANCE_HANDLE',
 
   //
-  SET_SOLVER_RESULT = 'SET_SOLVER_RESULT',
+  SET_SOLVER_RESULTS = 'SET_SOLVER_RESULTS',
 
   // Result display settings
   SET_ORIENTATION_DISPLAY_FORMAT = 'SET_ORIENTATION_DISPLAY_FORMAT',
@@ -82,25 +93,11 @@ export enum ActionTypes {
 export function recalculateCalibrationResult(): ThunkAction<void, StoreState, void, AppAction> {
   return (dispatch: ThunkDispatch<StoreState, void, AppAction>, getState: () => StoreState) => {
     setTimeout(() => {
-      let state = getState()
-
-      let result1VP = Solver.solve1VP(
-        state.calibrationSettingsBase,
-        state.calibrationSettings1VP,
-        state.controlPointsStateBase,
-        state.controlPointsState1VP,
-        state.image
-      )
-      let result2VP = Solver.solve2VP(
-        state.calibrationSettingsBase,
-        state.calibrationSettings2VP,
-        state.controlPointsStateBase,
-        state.controlPointsState2VP,
-        state.image
-      )
-
-      let is1VPMode = state.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint
-      dispatch(setSolverResult(is1VPMode ? result1VP : result2VP))
+      // Solving is cheap, so all images are re-solved rather than tracking
+      // which ones changed
+      const state = getState()
+      const { results, cameraSolveInfo } = solveProject(state.images, state.cameras)
+      dispatch(setSolverResults(results, cameraSolveInfo))
     },
     0)
   }
@@ -118,26 +115,32 @@ export function loadDefaultState(): LoadDefaultState {
 }
 
 //
-export interface LoadState {
-  type: ActionTypes.LOAD_STATE,
-  savedState: SavedState,
-  imageState: ImageState,
+export interface LoadProject {
+  type: ActionTypes.LOAD_PROJECT,
+  images: ImageDocument[],
+  activeImageId: string | null,
+  cameras: CameraConfig[],
+  resultDisplaySettings: ResultDisplaySettings,
   projectFilePath: string,
   isExampleProject: boolean
 }
 
-export function loadState(
-  savedState: SavedState,
-  imageState: ImageState,
+export function loadProject(
+  images: ImageDocument[],
+  activeImageId: string | null,
+  cameras: CameraConfig[],
+  resultDisplaySettings: ResultDisplaySettings,
   projectFilePath: string,
   isExampleProject: boolean
-): LoadState {
+): LoadProject {
   return {
-    type: ActionTypes.LOAD_STATE,
-    savedState: savedState,
-    imageState: imageState,
-    projectFilePath: projectFilePath,
-    isExampleProject: isExampleProject
+    type: ActionTypes.LOAD_PROJECT,
+    images,
+    activeImageId,
+    cameras,
+    resultDisplaySettings,
+    projectFilePath,
+    isExampleProject
   }
 }
 
@@ -205,20 +208,91 @@ export function setOverlay3DGuide(overlay3DGuide: Overlay3DGuide): SetOverlay3DG
 }
 
 //
-export interface SetImage {
-  type: ActionTypes.SET_IMAGE
-  url: string
-  data: Uint8Array
-  width: number
-  height: number
+export interface AddImage {
+  type: ActionTypes.ADD_IMAGE
+  image: ImageState
+  fileName: string | null
 }
-export function setImage(url: string, data: Uint8Array, width: number, height: number): SetImage {
+
+/** Adds an image to the project and makes it the active image */
+export function addImage(image: ImageState, fileName: string | null): AddImage {
   return {
-    type: ActionTypes.SET_IMAGE,
-    url: url,
-    data: data,
-    width: width,
-    height: height
+    type: ActionTypes.ADD_IMAGE,
+    image,
+    fileName
+  }
+}
+
+export interface RemoveImage {
+  type: ActionTypes.REMOVE_IMAGE
+  imageId: string
+}
+
+export function removeImage(imageId: string): RemoveImage {
+  return {
+    type: ActionTypes.REMOVE_IMAGE,
+    imageId
+  }
+}
+
+/** Adds a camera, copying the active image's camera, and assigns it to the active image */
+export interface AddCamera {
+  type: ActionTypes.ADD_CAMERA
+}
+
+export function addCamera(): AddCamera {
+  return { type: ActionTypes.ADD_CAMERA }
+}
+
+/** Removes a camera. Its images switch to the first remaining camera */
+export interface RemoveCamera {
+  type: ActionTypes.REMOVE_CAMERA
+  cameraId: string
+}
+
+export function removeCamera(cameraId: string): RemoveCamera {
+  return { type: ActionTypes.REMOVE_CAMERA, cameraId }
+}
+
+export interface RenameCamera {
+  type: ActionTypes.RENAME_CAMERA
+  cameraId: string
+  name: string
+}
+
+export function renameCamera(cameraId: string, name: string): RenameCamera {
+  return { type: ActionTypes.RENAME_CAMERA, cameraId, name }
+}
+
+/** Sets the camera of the active image */
+export interface SetImageCamera {
+  type: ActionTypes.SET_IMAGE_CAMERA
+  cameraId: string
+}
+
+export function setImageCamera(cameraId: string): SetImageCamera {
+  return { type: ActionTypes.SET_IMAGE_CAMERA, cameraId }
+}
+
+export interface SetCameraFocalLengthMode {
+  type: ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE
+  cameraId: string
+  focalLengthMode: FocalLengthMode
+}
+
+export function setCameraFocalLengthMode(cameraId: string, focalLengthMode: FocalLengthMode): SetCameraFocalLengthMode {
+  return { type: ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE, cameraId, focalLengthMode }
+}
+
+export interface SetActiveImage {
+  type: ActionTypes.SET_ACTIVE_IMAGE
+  imageId: string
+}
+
+export function setActiveImage(imageId: string): SetActiveImage {
+  return {
+    type: ActionTypes.SET_ACTIVE_IMAGE,
+    imageId
   }
 }
 
@@ -508,15 +582,20 @@ export function adjustReferenceDistanceHandle(
 }
 
 // Set calibration result
-export interface SetSolverResult {
-  type: ActionTypes.SET_SOLVER_RESULT,
-  result: SolverResult
+export interface SetSolverResults {
+  type: ActionTypes.SET_SOLVER_RESULTS,
+  results: { [imageId: string]: SolverResult }
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
 }
 
-export function setSolverResult(result: SolverResult): SetSolverResult {
+export function setSolverResults(
+  results: { [imageId: string]: SolverResult },
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo } = {}
+): SetSolverResults {
   return {
-    type: ActionTypes.SET_SOLVER_RESULT,
-    result: result
+    type: ActionTypes.SET_SOLVER_RESULTS,
+    results,
+    cameraSolveInfo
   }
 }
 
@@ -583,14 +662,21 @@ export function setSidePanelVisibility(panelsAreVisible: boolean): SetSidePanelV
 
 // Define a type covering all actions
 export type AppAction =
-  LoadState |
+  LoadProject |
   LoadDefaultState |
   SetProjectFilePath |
   SetProjectHasUnsavedChanged |
   SetCalibrationMode |
   SetImageOpacity |
   SetOverlay3DGuide |
-  SetImage |
+  AddImage |
+  RemoveImage |
+  SetActiveImage |
+  AddCamera |
+  RemoveCamera |
+  RenameCamera |
+  SetImageCamera |
+  SetCameraFocalLengthMode |
   SetQuadModeEnabled |
   SetPrincipalPointMode1VP |
   SetPrincipalPointMode2VP |
@@ -610,7 +696,7 @@ export type AppAction =
   AdjustFirstVanishingPoint |
   AdjustSecondVanishingPoint |
   AdjustThirdVanishingPoint |
-  SetSolverResult |
+  SetSolverResults |
   SetOrientationDisplayFormat |
   SetFieldOfViewDisplayFormat |
   SetPrincipalPointDisplayFormat |
@@ -620,9 +706,14 @@ export type AppAction =
 // A list of action types that trigger calibration result calculation
 export const actionTypesTriggeringRecalculation: ActionTypes[] = [
   ActionTypes.LOAD_DEFAULT_STATE,
-  ActionTypes.LOAD_STATE,
+  ActionTypes.LOAD_PROJECT,
 
-  ActionTypes.SET_IMAGE,
+  ActionTypes.ADD_IMAGE,
+  ActionTypes.ADD_CAMERA,
+  ActionTypes.REMOVE_CAMERA,
+  ActionTypes.RENAME_CAMERA,
+  ActionTypes.SET_IMAGE_CAMERA,
+  ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE,
   ActionTypes.SET_CALIBRATION_MODE,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
@@ -653,7 +744,13 @@ export const actionTypesSettingNeedsSaveFlag: ActionTypes[] = [
   ActionTypes.SET_IMAGE_OPACITY,
   ActionTypes.SET_OVERLAY_3D_GUIDE,
 
-  ActionTypes.SET_IMAGE,
+  ActionTypes.ADD_IMAGE,
+  ActionTypes.REMOVE_IMAGE,
+  ActionTypes.ADD_CAMERA,
+  ActionTypes.REMOVE_CAMERA,
+  ActionTypes.RENAME_CAMERA,
+  ActionTypes.SET_IMAGE_CAMERA,
+  ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE,
 
   ActionTypes.SET_QUAD_MODE_ENABLED,
   ActionTypes.SET_REFERENCE_DISTANCE,

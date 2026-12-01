@@ -19,12 +19,15 @@
 // Reading and writing of the binary .fspy container format. See
 // project_file_format.md. Runs in the main process; the renderer
 // reaches it through the preload API.
+//
+// Version 1: one image.  Version 2: any number of images.
+// Both versions are read; version 2 is always written.
 
 import { openSync, readSync, closeSync, readFileSync, writeFileSync } from 'fs'
 import { ReadProjectFileResult } from '../shared/fspy-api'
 
 export const PROJECT_FILE_ID = 'fspy'
-export const PROJECT_FILE_VERSION = 1
+export const PROJECT_FILE_VERSION = 2
 export const EXAMPLE_PROJECT_FILENAME = 'example.fspy'
 
 const HEADER_SIZE = 16
@@ -58,29 +61,61 @@ export function readProjectFile(path: string): ReadProjectFileResult {
     return { ok: false, error: 'readFailed' }
   }
 
-  const version = buffer.readUInt32LE(4)
-  if (version !== PROJECT_FILE_VERSION) {
-    return { ok: false, error: 'unsupportedVersion', version }
-  }
+  try {
+    const version = buffer.readUInt32LE(4)
+    const stateSize = buffer.readUInt32LE(8)
+    const stateJson = buffer.subarray(HEADER_SIZE, HEADER_SIZE + stateSize).toString()
+    let offset = HEADER_SIZE + stateSize
 
-  const stateSize = buffer.readUInt32LE(8)
-  const imageSize = buffer.readUInt32LE(12)
-  const stateJson = buffer.subarray(HEADER_SIZE, HEADER_SIZE + stateSize).toString()
-  const imageData = imageSize > 0 ? new Uint8Array(buffer.subarray(HEADER_SIZE + stateSize)) : null
-  return { ok: true, stateJson, imageData }
+    if (version === 1) {
+      // Header field 3 is the size of the single image (0 = no image)
+      const imageSize = buffer.readUInt32LE(12)
+      const images = imageSize > 0 ? [copy(buffer.subarray(offset, offset + imageSize))] : []
+      return { ok: true, version, stateJson, images }
+    }
+
+    if (version === 2) {
+      // Header field 3 is the image count; each image is a uint32 size
+      // followed by the image data
+      const imageCount = buffer.readUInt32LE(12)
+      const images: Uint8Array[] = []
+      for (let i = 0; i < imageCount; i++) {
+        const size = buffer.readUInt32LE(offset)
+        offset += 4
+        if (offset + size > buffer.length) {
+          return { ok: false, error: 'readFailed' }
+        }
+        images.push(copy(buffer.subarray(offset, offset + size)))
+        offset += size
+      }
+      return { ok: true, version, stateJson, images }
+    }
+
+    return { ok: false, error: 'unsupportedVersion', version }
+  } catch {
+    // Truncated file
+    return { ok: false, error: 'readFailed' }
+  }
 }
 
-export function writeProjectFile(path: string, stateJson: string, imageData: Uint8Array | null) {
+export function writeProjectFile(path: string, stateJson: string, images: Uint8Array[]) {
   const stateBuffer = Buffer.from(stateJson)
   const header = Buffer.alloc(HEADER_SIZE)
   header.write(PROJECT_FILE_ID, 0, 'latin1')
   header.writeUInt32LE(PROJECT_FILE_VERSION, 4)
   header.writeUInt32LE(stateBuffer.length, 8)
-  header.writeUInt32LE(imageData ? imageData.length : 0, 12)
+  header.writeUInt32LE(images.length, 12)
 
   const parts: Uint8Array[] = [header, stateBuffer]
-  if (imageData) {
-    parts.push(imageData)
+  for (const image of images) {
+    const size = Buffer.alloc(4)
+    size.writeUInt32LE(image.length, 0)
+    parts.push(size, image)
   }
   writeFileSync(path, Buffer.concat(parts))
+}
+
+// Copy out of the file buffer so IPC doesn't serialize the whole file per image
+function copy(data: Buffer): Uint8Array {
+  return new Uint8Array(data)
 }

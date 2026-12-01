@@ -19,6 +19,7 @@
 import * as React from 'react'
 import { ImageState } from '../types/image-state'
 import { StoreState } from '../types/store-state'
+import { activeImage } from '../store/selectors'
 import { ControlPointsState1VP, ControlPointsState2VP, ControlPointPairIndex, ControlPointsStateBase } from '../types/control-points-state'
 import { connect } from 'react-redux'
 import { GlobalSettings } from '../types/global-settings'
@@ -91,16 +92,17 @@ class ControlPointsContainer extends React.Component<ControlPointsContainerProps
 }
 
 export function mapStateToProps(state: StoreState) {
+  const image = activeImage(state)
   return {
-    imageState: state.image,
-    globalSettings: state.globalSettings,
-    calibrationSettingsBase: state.calibrationSettingsBase,
-    calibrationSettings1VP: state.calibrationSettings1VP,
-    calibrationSettings2VP: state.calibrationSettings2VP,
-    controlPointsStateBase: state.controlPointsStateBase,
-    controlPointsState1VP: state.controlPointsState1VP,
-    controlPointsState2VP: state.controlPointsState2VP,
-    solverResult: state.solverResult,
+    imageState: image.image,
+    globalSettings: image.globalSettings,
+    calibrationSettingsBase: image.calibrationSettingsBase,
+    calibrationSettings1VP: image.calibrationSettings1VP,
+    calibrationSettings2VP: image.calibrationSettings2VP,
+    controlPointsStateBase: image.controlPointsStateBase,
+    controlPointsState1VP: image.controlPointsState1VP,
+    controlPointsState2VP: image.controlPointsState2VP,
+    solverResult: image.solverResult,
     applyImagePadding: state.uiState.sidePanelsAreVisible
   }
 }

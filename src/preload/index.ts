@@ -20,6 +20,7 @@ import { contextBridge, ipcRenderer, webUtils, IpcRendererEvent } from 'electron
 import { FspyAPI, IpcChannel, AppInfo } from '../shared/fspy-api'
 import {
   SpecifyProjectPathMessage,
+  RequestAddImagesMessage,
   SpecifyExportPathMessage,
   OpenDroppedProjectMessage,
   SetDocumentStateMessage
@@ -37,6 +38,7 @@ import {
 // Only these message types may cross the bridge
 const rendererToMainChannels = new Set<string>([
   SpecifyProjectPathMessage.type,
+  RequestAddImagesMessage.type,
   SpecifyExportPathMessage.type,
   OpenDroppedProjectMessage.type,
   SetDocumentStateMessage.type
@@ -60,8 +62,8 @@ const api: FspyAPI = {
   readFile: (path) => ipcRenderer.invoke(IpcChannel.readFile, path),
   isProjectFile: (path) => ipcRenderer.invoke(IpcChannel.isProjectFile, path),
   readProjectFile: (path) => ipcRenderer.invoke(IpcChannel.readProjectFile, path),
-  writeProjectFile: (path, stateJson, imageData) =>
-    ipcRenderer.invoke(IpcChannel.writeProjectFile, path, stateJson, imageData),
+  writeProjectFile: (path, stateJson, images) =>
+    ipcRenderer.invoke(IpcChannel.writeProjectFile, path, stateJson, images),
   showErrorBox: (title, content) => ipcRenderer.send(IpcChannel.showErrorBox, title, content),
   writeClipboardText: (text) => ipcRenderer.send(IpcChannel.writeClipboardText, text),
   send: (channel, message) => {

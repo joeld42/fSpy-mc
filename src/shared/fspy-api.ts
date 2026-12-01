@@ -26,7 +26,8 @@ export interface AppInfo {
 }
 
 export type ReadProjectFileResult =
-  | { ok: true, stateJson: string, imageData: Uint8Array | null }
+  // version is the file format version; images holds the image data in project order
+  | { ok: true, version: number, stateJson: string, images: Uint8Array[] }
   | { ok: false, error: 'notProjectFile' | 'readFailed' }
   | { ok: false, error: 'unsupportedVersion', version: number }
 
@@ -37,7 +38,7 @@ export interface FspyAPI {
   readFile(path: string): Promise<Uint8Array>
   isProjectFile(path: string): Promise<boolean>
   readProjectFile(path: string): Promise<ReadProjectFileResult>
-  writeProjectFile(path: string, stateJson: string, imageData: Uint8Array | null): Promise<void>
+  writeProjectFile(path: string, stateJson: string, images: Uint8Array[]): Promise<void>
   showErrorBox(title: string, content: string): void
   writeClipboardText(text: string): void
   /** Send a message from ../gui/ipc-messages to the main process */

@@ -68,10 +68,19 @@ textarea {
   overflow-y: auto;
 }
 
+#center-column {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
 #center-panel {
   color: #898E91;
   background-color: #252B2E;
   flex-grow: 1;
+  min-height: 0;
   position: relative;
   overflow: hidden;
 }
@@ -79,11 +88,119 @@ textarea {
 #right-panel {
   flex: 0 0 250px;
   max-width: 250px;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 #image-panel {
   width: 100%;
-  height: 100vh;
+  height: 100%;
+}
+
+/* Thumbnails of the project's images, below the image panel */
+.image-strip {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  overflow-x: auto;
+  background-color: #1d2224;
+  border-top: 1px solid #343b3f;
+}
+
+.image-strip-thumb, .image-strip-add {
+  flex: 0 0 auto;
+  position: relative;
+  width: 108px;
+  height: 72px;
+  border-radius: 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.image-strip-thumb {
+  border: 2px solid transparent;
+  background-color: #2c3337;
+}
+
+.image-strip-thumb:hover {
+  border-color: #59636a;
+}
+
+.image-strip-thumb.active {
+  border-color: #e0e4e6;
+}
+
+.image-strip-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.image-strip-index {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  min-width: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: white;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.image-strip-status {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6);
+}
+
+.image-strip-remove {
+  display: none;
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: white;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.image-strip-remove:hover {
+  background-color: #EC4E37;
+}
+
+.image-strip-thumb:hover .image-strip-remove {
+  display: block;
+}
+
+.image-strip-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #4a5357;
+  color: #898E91;
+  font-size: 28px;
+  font-weight: 300;
+}
+
+.image-strip-add:hover {
+  border-color: #898E91;
+  color: #c4c9cc;
 }
 
 .side-panel {
@@ -129,4 +246,35 @@ textarea {
 
 .copy-button:active {
   background-color: #c0c0c0;
+}
+/* Camera selector (settings panel in 1VP mode, result panel in 2VP mode) */
+.camera-selector-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.camera-selector-button {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  line-height: 20px;
+  text-align: center;
+}
+
+.camera-name-input {
+  width: 100%;
+  height: 24px;
+  box-sizing: border-box;
+  padding-left: 5px;
+  border: 1px solid #70BF41;
+  outline: none;
+}
+
+.camera-selector-note {
+  margin-top: 4px;
+  color: #808080;
+  font-size: 11px;
+  line-height: 1.35;
 }

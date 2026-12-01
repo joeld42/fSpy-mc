@@ -23,32 +23,29 @@ import SettingsContainer from './containers/settings-container'
 
 import { StoreState } from './types/store-state'
 import { connect } from 'react-redux'
-import { AppAction, setImage, loadDefaultState, setSidePanelVisibility } from './actions'
-import { GlobalSettings } from './types/global-settings'
+import { AppAction, loadDefaultState, setSidePanelVisibility } from './actions'
 import { UIState } from './types/ui-state'
-import { ImageState } from './types/image-state'
-import { SolverResult } from './solver/solver-result'
+import ImageStripContainer from './containers/image-strip-container'
+import { activeImage, hasImages } from './store/selectors'
+import { addImagesFromPaths } from './io/add-images'
 import { NewProjectMessage, OpenProjectMessage, SaveProjectMessage, SaveProjectAsMessage, OpenImageMessage, ExportMessage, ExportType, SetSidePanelVisibilityMessage } from '../main/ipc-messages'
 import ProjectFile from './io/project-file'
 import { SpecifyProjectPathMessage, OpenDroppedProjectMessage, SpecifyExportPathMessage } from './ipc-messages'
-import { loadImage } from './io/util'
 import store from './store/store'
 import SplashScreen from './components/splash-screen'
 import { Dispatch } from 'redux'
 
 interface AppProps {
   uiState: UIState,
-  globalSettings: GlobalSettings,
-  solverResult: SolverResult,
-  image: ImageState,
-  onImageFileDropped(imagePath: string): void
+  hasImages: boolean,
+  onImageFilesDropped(imagePaths: string[]): void
   onProjectFileDropped(imagePath: string): void
   onOpenExampleProjectPressed(): void
 
   onNewProjectIPCMessage(): void
   onOpenProjectIPCMessage(filePath: string, isExampleProject: boolean): void
   onSaveProjectAsIPCMessage(filePath: string): void
-  onOpenImageIPCMessage(imagePath: string): void
+  onOpenImageIPCMessage(imagePaths: string[]): void
   onExportIPCMessage(exportType: ExportType): void
   onSetSidePanelVisibilityIPCMessage(panelsAreVisible: boolean): void
 }
@@ -79,18 +76,8 @@ class App extends React.PureComponent<AppProps> {
 
     document.ondrop = (ev) => {
       if (ev.dataTransfer != null) {
-        let firstFile = ev.dataTransfer.files[0]
-        if (firstFile) {
-          let filePath = window.fspy.getPathForFile(firstFile)
-          window.fspy.isProjectFile(filePath).then((isProjectFile) => {
-            if (isProjectFile) {
-              this.props.onProjectFileDropped(filePath)
-            } else {
-              // try to open the file as an image
-              this.props.onImageFileDropped(filePath)
-            }
-          }).catch(console.error)
-        }
+        const filePaths = [...ev.dataTransfer.files].map(file => window.fspy.getPathForFile(file))
+        this.handleDroppedFiles(filePaths).catch(console.error)
         ev.preventDefault()
         return false
       }
@@ -98,14 +85,31 @@ class App extends React.PureComponent<AppProps> {
     }
   }
 
+  // A dropped project file opens that project. Otherwise all dropped
+  // files are added to the current project as images
+  private async handleDroppedFiles(filePaths: string[]) {
+    for (const filePath of filePaths) {
+      if (await window.fspy.isProjectFile(filePath)) {
+        this.props.onProjectFileDropped(filePath)
+        return
+      }
+    }
+    if (filePaths.length > 0) {
+      this.props.onImageFilesDropped(filePaths)
+    }
+  }
+
   render() {
-    const hasImage = this.props.image.data !== null
+    const panelsAreVisible = this.props.uiState.sidePanelsAreVisible
     return (
       <div id='app-container'>
-        <SettingsContainer isVisible={this.props.uiState.sidePanelsAreVisible} />
-        <ControlPointsContainer />
-        <ResultContainer isVisible={this.props.uiState.sidePanelsAreVisible} />
-        { !hasImage ? (<SplashScreen onClickedLoadExampleProject={this.props.onOpenExampleProjectPressed} />) : null }
+        <SettingsContainer isVisible={panelsAreVisible} />
+        <div id='center-column'>
+          <ControlPointsContainer />
+          {panelsAreVisible && this.props.hasImages ? <ImageStripContainer /> : null}
+        </div>
+        <ResultContainer isVisible={panelsAreVisible} />
+        { !this.props.hasImages ? (<SplashScreen onClickedLoadExampleProject={this.props.onOpenExampleProjectPressed} />) : null }
       </div>
     )
   }
@@ -132,7 +136,7 @@ class App extends React.PureComponent<AppProps> {
     })
 
     window.fspy.on(OpenImageMessage.type, (message: OpenImageMessage) => {
-      this.props.onOpenImageIPCMessage(message.filePath)
+      this.props.onOpenImageIPCMessage(message.filePaths)
     })
 
     window.fspy.on(ExportMessage.type, (message: ExportMessage) => {
@@ -148,30 +152,14 @@ class App extends React.PureComponent<AppProps> {
 export function mapStateToProps(state: StoreState) {
   return {
     uiState: state.uiState,
-    globalSettings: state.globalSettings,
-    solverResult: state.solverResult,
-    image: state.image
+    hasImages: hasImages(state)
   }
 }
 
 export function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
   return {
-    onImageFileDropped: (imagePath: string) => {
-      const showError = () => {
-        window.fspy.showErrorBox(
-          'Failed to load image data',
-          'Could not load the image data. Is this a valid image file?'
-        )
-      }
-      window.fspy.readFile(imagePath).then((imageData) => {
-        loadImage(
-          imageData,
-          (width: number, height: number, url: string) => {
-            dispatch(setImage(url, imageData, width, height))
-          },
-          showError
-        )
-      }).catch(showError)
+    onImageFilesDropped: (imagePaths: string[]) => {
+      addImagesFromPaths(imagePaths, dispatch).catch(console.error)
     },
     onProjectFileDropped: (projectPath: string) => {
       window.fspy.send(
@@ -191,35 +179,25 @@ export function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
     onSaveProjectAsIPCMessage: (filePath: string) => {
       ProjectFile.save(filePath, dispatch).catch(console.error)
     },
-    onOpenImageIPCMessage: (imagePath: string) => {
-      const showError = () => {
-        alert('Failed to load image')
-      }
-      window.fspy.readFile(imagePath).then((imageData) => {
-        loadImage(
-          imageData,
-          (width: number, height: number, url: string) => {
-            dispatch(setImage(url, imageData, width, height))
-          },
-          showError
-        )
-      }).catch(showError)
+    onOpenImageIPCMessage: (imagePaths: string[]) => {
+      addImagesFromPaths(imagePaths, dispatch).catch(console.error)
     },
     onOpenExampleProjectIPCMessage: () => {
       ProjectFile.loadExample(dispatch).catch(console.error)
     },
     onExportIPCMessage: (exportType: ExportType) => {
       let dataToExport: any | null = null
-      const storeState: StoreState = store.getState()
+      // TODO: export all images (new multi-image export format)
+      const image = activeImage(store.getState())
       switch (exportType) {
         case ExportType.CameraParametersJSON:
-          const cameraParameters = storeState.solverResult.cameraParameters
+          const cameraParameters = image.solverResult.cameraParameters
           if (cameraParameters) {
             dataToExport = JSON.stringify(cameraParameters, null, 2)
           }
           break
         case ExportType.ProjectImage:
-          dataToExport = storeState.image.data
+          dataToExport = image.image.data
           break
       }
 

@@ -16,7 +16,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { combineReducers } from 'redux'
+import { StoreState } from '../types/store-state'
+import { ImageDocument } from '../types/image-document'
+import { ActionTypes, AppAction } from '../actions'
 import { calibrationSettingsBase } from './calibration-settings-base'
 import { calibrationSettings1VP } from './calibration-settings-1-vp'
 import { calibrationSettings2VP } from './calibration-settings-2-vp'
@@ -24,23 +26,183 @@ import { controlPointsStateBase } from './control-points-base'
 import { controlPointsState1VP } from './control-points-1-vp'
 import { controlPointsState2VP } from './control-points-2-vp'
 import { resultDisplaySettings } from './result-display-settings'
-import { solverResult } from './solver-result'
 import { globalSettings } from './global-settings'
-import { imageState } from './image-state'
 import { uiState } from './ui-state'
+import { createImageDocument, createCameraConfig } from '../defaults/image-document'
+import { cameraConfig } from './camera-config'
+import { CameraConfig, FocalLengthMode } from '../types/camera-config'
 
-const rootReducer = combineReducers({
-  globalSettings,
-  calibrationSettingsBase,
-  calibrationSettings1VP,
-  calibrationSettings2VP,
-  controlPointsStateBase,
-  controlPointsState1VP,
-  controlPointsState2VP,
-  solverResult,
-  image: imageState,
-  resultDisplaySettings,
-  uiState
-})
+/**
+ * Applies an action to one image's calibration state. The slice reducers
+ * are the same ones that handled the whole project before multi-image
+ * support, so they don't know which image they operate on.
+ */
+function imageDocument(doc: ImageDocument, action: AppAction): ImageDocument {
+  const next: ImageDocument = {
+    ...doc,
+    globalSettings: globalSettings(doc.globalSettings, action),
+    calibrationSettingsBase: calibrationSettingsBase(doc.calibrationSettingsBase, action),
+    calibrationSettings1VP: calibrationSettings1VP(doc.calibrationSettings1VP, action),
+    calibrationSettings2VP: calibrationSettings2VP(doc.calibrationSettings2VP, action),
+    controlPointsStateBase: controlPointsStateBase(doc.controlPointsStateBase, action),
+    controlPointsState1VP: controlPointsState1VP(doc.controlPointsState1VP, action),
+    controlPointsState2VP: controlPointsState2VP(doc.controlPointsState2VP, action)
+  }
+  // Keep the same object when nothing changed so connected components
+  // don't re-render needlessly
+  const changed = (Object.keys(next) as (keyof ImageDocument)[]).some(key => next[key] !== doc[key])
+  return changed ? next : doc
+}
 
-export default rootReducer
+// View settings that are kept the same for all images
+const actionsAppliedToAllImages = new Set<ActionTypes>([
+  ActionTypes.SET_IMAGE_OPACITY,
+  ActionTypes.SET_OVERLAY_3D_GUIDE
+])
+
+// Settings stored in the active image's camera, see reducers/camera-config.ts
+const cameraSettingActions = new Set<ActionTypes>([
+  ActionTypes.SET_CAMERA_PRESET,
+  ActionTypes.SET_CAMERA_SENSOR_SIZE,
+  ActionTypes.SET_PRINCIPAL_POINT_MODE_1VP,
+  ActionTypes.SET_PRINCIPAL_POINT_MODE_2VP,
+  ActionTypes.SET_PRINCIPAL_POINT
+])
+
+type ProjectState = Pick<StoreState, 'images' | 'activeImageId' | 'cameras' | 'cameraSolveInfo'>
+
+function project(state: StoreState, action: AppAction): ProjectState {
+  const { images, activeImageId, cameras, cameraSolveInfo } = state
+  const unchanged: ProjectState = { images, activeImageId, cameras, cameraSolveInfo }
+  const active = images.find(image => image.id === activeImageId) ?? null
+  const activeCamera = active ? (cameras.find(camera => camera.id === active.cameraId) ?? null) : null
+
+  switch (action.type) {
+    case ActionTypes.LOAD_DEFAULT_STATE:
+      return { images: [], activeImageId: null, cameras: [], cameraSolveInfo: {} }
+    case ActionTypes.LOAD_PROJECT:
+      return {
+        images: action.images,
+        activeImageId: action.images.some(image => image.id === action.activeImageId)
+          ? action.activeImageId
+          : (action.images[0]?.id ?? null),
+        cameras: action.cameras,
+        cameraSolveInfo: {}
+      }
+    case ActionTypes.ADD_IMAGE: {
+      // New images use the active image's camera, or a new default camera
+      let nextCameras = cameras
+      let camera: CameraConfig | undefined = activeCamera ?? cameras[0]
+      if (!camera) {
+        camera = createCameraConfig(cameras)
+        nextCameras = [...cameras, camera]
+      }
+      const added = createImageDocument(action.image, action.fileName, camera.id, active)
+      return { ...unchanged, images: [...images, added], activeImageId: added.id, cameras: nextCameras }
+    }
+    case ActionTypes.REMOVE_IMAGE: {
+      const index = images.findIndex(image => image.id === action.imageId)
+      if (index < 0) {
+        return unchanged
+      }
+      const remaining = images.filter(image => image.id !== action.imageId)
+      // If the active image was removed, activate its neighbor
+      const nextActive = activeImageId !== action.imageId
+        ? activeImageId
+        : (remaining[Math.min(index, remaining.length - 1)]?.id ?? null)
+      return { ...unchanged, images: remaining, activeImageId: nextActive }
+    }
+    case ActionTypes.SET_ACTIVE_IMAGE:
+      return {
+        ...unchanged,
+        activeImageId: images.some(image => image.id === action.imageId) ? action.imageId : activeImageId
+      }
+    case ActionTypes.SET_SOLVER_RESULTS:
+      return {
+        ...unchanged,
+        images: images.map(image => {
+          const result = action.results[image.id]
+          return result ? { ...image, solverResult: result } : image
+        }),
+        cameraSolveInfo: action.cameraSolveInfo
+      }
+    case ActionTypes.ADD_CAMERA: {
+      if (!active) {
+        return unchanged
+      }
+      const camera = createCameraConfig(cameras, activeCamera ?? undefined)
+      return {
+        ...unchanged,
+        cameras: [...cameras, camera],
+        images: images.map(image => image === active ? { ...image, cameraId: camera.id } : image)
+      }
+    }
+    case ActionTypes.REMOVE_CAMERA: {
+      const remaining = cameras.filter(camera => camera.id !== action.cameraId)
+      if (remaining.length === 0 || remaining.length === cameras.length) {
+        return unchanged
+      }
+      return {
+        ...unchanged,
+        cameras: remaining,
+        images: images.map(image => image.cameraId === action.cameraId ? { ...image, cameraId: remaining[0].id } : image)
+      }
+    }
+    case ActionTypes.SET_IMAGE_CAMERA:
+      if (!active || !cameras.some(camera => camera.id === action.cameraId)) {
+        return unchanged
+      }
+      return {
+        ...unchanged,
+        images: images.map(image => image === active ? { ...image, cameraId: action.cameraId } : image)
+      }
+    case ActionTypes.RENAME_CAMERA:
+    case ActionTypes.SET_CAMERA_FOCAL_LENGTH_MODE:
+      return { ...unchanged, cameras: cameras.map(camera => cameraConfig(camera, action)) }
+  }
+
+  // Camera settings edit the active image's camera, shared by its other images
+  const isCameraSetting = cameraSettingActions.has(action.type) || (
+    action.type === ActionTypes.SET_ABSOLUTE_FOCAL_LENGTH_1VP &&
+    activeCamera?.focalLengthMode === FocalLengthMode.Shared
+  )
+  if (isCameraSetting) {
+    return activeCamera
+      ? { ...unchanged, cameras: cameras.map(camera => camera === activeCamera ? cameraConfig(camera, action) : camera) }
+      : unchanged
+  }
+
+  // Any other action edits the active image, or all images for view settings
+  const appliesToAll = actionsAppliedToAllImages.has(action.type)
+  let changed = false
+  const updated = images.map(image => {
+    if (!appliesToAll && image.id !== activeImageId) {
+      return image
+    }
+    const next = imageDocument(image, action)
+    changed = changed || next !== image
+    return next
+  })
+  return changed ? { ...unchanged, images: updated } : unchanged
+}
+
+export default function rootReducer(state: StoreState | undefined, action: AppAction): StoreState {
+  if (state === undefined) {
+    return {
+      images: [],
+      activeImageId: null,
+      cameras: [],
+      cameraSolveInfo: {},
+      resultDisplaySettings: resultDisplaySettings(undefined, action),
+      uiState: uiState(undefined, action)
+    }
+  }
+
+  const next: StoreState = {
+    ...project(state, action),
+    resultDisplaySettings: resultDisplaySettings(state.resultDisplaySettings, action),
+    uiState: uiState(state.uiState, action)
+  }
+  const changed = (Object.keys(next) as (keyof StoreState)[]).some(key => next[key] !== state[key])
+  return changed ? next : state
+}

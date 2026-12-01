@@ -19,7 +19,7 @@
 import { app, BrowserWindow, ipcMain, dialog, Menu, clipboard } from 'electron'
 import { OpenProjectMessage, OpenImageMessage, SaveProjectMessage, SaveProjectAsMessage, NewProjectMessage, ExportMessage, ExportType, SetSidePanelVisibilityMessage } from './ipc-messages'
 import windowStateKeeper from 'electron-window-state'
-import { SpecifyProjectPathMessage, SpecifyExportPathMessage, SetDocumentStateMessage, OpenDroppedProjectMessage } from '../gui/ipc-messages'
+import { SpecifyProjectPathMessage, SpecifyExportPathMessage, SetDocumentStateMessage, OpenDroppedProjectMessage, RequestAddImagesMessage } from '../gui/ipc-messages'
 import { basename, join } from 'path'
 import AppMenuManager from './app-menu-manager'
 import { Palette } from '../gui/style/palette'
@@ -54,7 +54,7 @@ function registerPreloadAPIHandlers() {
   ipcMain.handle(IpcChannel.readProjectFile, (_, path: string) => readProjectFile(path))
   ipcMain.handle(
     IpcChannel.writeProjectFile,
-    (_, path: string, stateJson: string, imageData: Uint8Array | null) => writeProjectFile(path, stateJson, imageData)
+    (_, path: string, stateJson: string, images: Uint8Array[]) => writeProjectFile(path, stateJson, images)
   )
   ipcMain.on(IpcChannel.showErrorBox, (_, title: string, content: string) => {
     dialog.showErrorBox(title, content)
@@ -221,21 +221,7 @@ function createWindow() {
         })
       },
       onOpenImage: () => {
-        dialog.showOpenDialog(
-          window,
-          {
-            properties: ['openFile']
-          }
-        ).then((result) => {
-          if (!result.canceled) {
-            window.webContents.send(
-              OpenImageMessage.type,
-              new OpenImageMessage(result.filePaths[0])
-            )
-          }
-        }).catch((_) => {
-          //
-        })
+        showAddImagesDialog()
       },
       onOpenExampleProject: () => {
         showDiscardChangesDialogIfNeeded(mainWindow, (didCancel: boolean) => {
@@ -332,7 +318,7 @@ function createWindow() {
           } else {
             window.webContents.send(
               OpenImageMessage.type,
-              new OpenImageMessage(filePath)
+              new OpenImageMessage([filePath])
             )
           }
         } catch (error) {
@@ -376,6 +362,7 @@ function createWindow() {
         ipcMain.removeAllListeners(SpecifyProjectPathMessage.type)
         ipcMain.removeAllListeners(SpecifyExportPathMessage.type)
         ipcMain.removeAllListeners(OpenDroppedProjectMessage.type)
+        ipcMain.removeAllListeners(RequestAddImagesMessage.type)
         appMenuManager.setOpenImageItemEnabled(false)
         appMenuManager.setSaveAsItemEnabled(false)
         appMenuManager.setSaveItemEnabled(false)
@@ -402,6 +389,33 @@ function createWindow() {
     appMenuManager.setEnterFullScreenItemEnabled(true)
     appMenuManager.setExitFullScreenItemEnabled(false)
     window.setMenuBarVisibility(true)
+  })
+
+  function showAddImagesDialog() {
+    dialog.showOpenDialog(
+      window,
+      {
+        title: 'Add Images',
+        filters: [
+          { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'] },
+          { name: 'All Files', extensions: ['*'] }
+        ],
+        properties: ['openFile', 'multiSelections']
+      }
+    ).then((result) => {
+      if (!result.canceled && result.filePaths.length > 0) {
+        window.webContents.send(
+          OpenImageMessage.type,
+          new OpenImageMessage(result.filePaths)
+        )
+      }
+    }).catch((_) => {
+      //
+    })
+  }
+
+  ipcMain.on(RequestAddImagesMessage.type, () => {
+    showAddImagesDialog()
   })
 
   ipcMain.on(SpecifyProjectPathMessage.type, (_: any, __: SpecifyProjectPathMessage) => {

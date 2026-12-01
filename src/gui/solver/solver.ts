@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { CalibrationSettings1VP, CalibrationSettings2VP, PrincipalPointMode2VP, Axis, CalibrationSettingsBase, PrincipalPointMode1VP } from '../types/calibration-settings'
+import { CalibrationSettings1VP, CalibrationSettings2VP, PrincipalPointMode2VP, Axis, CalibrationSettingsBase, PrincipalPointMode1VP, CameraData } from '../types/calibration-settings'
 import { ControlPointsState1VP, ControlPointsState2VP, VanishingPointControlState, ControlPointsStateBase } from '../types/control-points-state'
 import { ImageState } from '../types/image-state'
 import MathUtil from './math-util'
@@ -67,25 +67,8 @@ export default class Solver {
     let imageHeight = image.height!
 
     // Compute a relative focal length from the provided absolute focal length and sensor size
-    let absoluteFocalLength = settings1VP.absoluteFocalLength
-    let sensorWidth = settingsBase.cameraData.customSensorWidth
-    let sensorHeight = settingsBase.cameraData.customSensorHeight
-    let presetId = settingsBase.cameraData.presetId
-    if (presetId) {
-      let preset = cameraPresets[presetId]
-      sensorWidth = preset.sensorWidth
-      sensorHeight = preset.sensorHeight
-    }
-    let relativeFocalLength = 0
-    let sensorAspectRatio = sensorWidth / sensorHeight
-    // TODO: verify factor 2
-    if (sensorAspectRatio > 1) {
-      // wide sensor.
-      relativeFocalLength = 2 * absoluteFocalLength / sensorWidth
-    } else {
-      // tall sensor
-      relativeFocalLength = 2 * absoluteFocalLength / sensorHeight
-    }
+    const { sensorWidth, sensorHeight } = this.sensorSize(settingsBase.cameraData)
+    const relativeFocalLength = this.relativeFocalLength(settings1VP.absoluteFocalLength, settingsBase.cameraData)
 
     if (!this.imageProportionsMatchSensor(sensorWidth, sensorHeight, imageWidth, imageHeight)) {
       result.warnings.push(strings.imageSensorProportionsMismatch)
@@ -177,7 +160,10 @@ export default class Solver {
     settings2VP: CalibrationSettings2VP,
     controlPointsBase: ControlPointsStateBase,
     controlPoints2VP: ControlPointsState2VP,
-    image: ImageState
+    image: ImageState,
+    // If given, use this focal length instead of computing it from the
+    // vanishing points (e.g. a focal length shared by several images)
+    fixedRelativeFocalLength?: number
   ): SolverResult {
     let result = this.blankSolverResult()
 
@@ -245,7 +231,7 @@ export default class Solver {
         break
     }
 
-    let fRelative = this.computeFocalLength(
+    let fRelative = fixedRelativeFocalLength ?? this.computeFocalLength(
       inputVanishingPoints[0], inputVanishingPoints[1], principalPoint
     )
 
@@ -271,10 +257,39 @@ export default class Solver {
       inputVanishingPoints[1],
       fRelative,
       imageWidth,
-      imageHeight
+      imageHeight,
+      fixedRelativeFocalLength !== undefined
     )
 
     return result
+  }
+
+  /** The sensor size in mm, from the preset if one is selected */
+  static sensorSize(cameraData: CameraData): { sensorWidth: number, sensorHeight: number } {
+    if (cameraData.presetId) {
+      const preset = cameraPresets[cameraData.presetId]
+      if (preset) {
+        return { sensorWidth: preset.sensorWidth, sensorHeight: preset.sensorHeight }
+      }
+    }
+    return { sensorWidth: cameraData.customSensorWidth, sensorHeight: cameraData.customSensorHeight }
+  }
+
+  /** Converts a focal length in mm to fSpy's relative focal length */
+  static relativeFocalLength(absoluteFocalLength: number, cameraData: CameraData): number {
+    const { sensorWidth, sensorHeight } = this.sensorSize(cameraData)
+    // TODO: verify factor 2
+    return sensorWidth / sensorHeight > 1
+      ? 2 * absoluteFocalLength / sensorWidth // wide sensor
+      : 2 * absoluteFocalLength / sensorHeight // tall sensor
+  }
+
+  /** Converts fSpy's relative focal length to mm */
+  static absoluteFocalLength(relativeFocalLength: number, cameraData: CameraData): number {
+    const { sensorWidth, sensorHeight } = this.sensorSize(cameraData)
+    return sensorWidth / sensorHeight > 1
+      ? 0.5 * sensorWidth * relativeFocalLength // wide sensor
+      : 0.5 * sensorHeight * relativeFocalLength // tall sensor
   }
 
   static imageProportionsMatchSensor(imageWidth: number, imageHeight: number, sensorWidth: number, sensorHeight: number): boolean {
@@ -359,6 +374,36 @@ export default class Solver {
     M.matrix[2][2] = wpRc.z
 
     return M
+  }
+
+  // Radians. Beyond this, a fixed focal length clearly doesn't fit an image
+  static readonly MAX_FIXED_FOCAL_LENGTH_ANGLE_ERROR = 2 * Math.PI / 180
+
+  /**
+   * Makes the first two columns of a rotation matrix perpendicular unit
+   * vectors, spreading the correction evenly between them, and recomputes
+   * the third column. Returns how far from perpendicular they were.
+   */
+  static orthonormalizedRotation(M: Transform): { matrix: Transform, angleError: number } {
+    const m = M.matrix
+    const u = new Vector3D(m[0][0], m[1][0], m[2][0]).normalized()
+    const v = new Vector3D(m[0][1], m[1][1], m[2][1]).normalized()
+    const angleError = Math.abs(Math.PI / 2 - Math.acos(Math.max(-1, Math.min(1, u.dot(v)))))
+    // Symmetric orthogonalization: the bisector and anti-bisector of u and v
+    // are perpendicular; rotate them back by 45 degrees
+    const x = u.added(v).normalized()
+    const y = u.subtracted(v).normalized()
+    const u2 = x.added(y).normalized()
+    const v2 = x.subtracted(y).normalized()
+    const w2 = u2.cross(v2)
+    const result = new Transform()
+    const columns = [u2, v2, w2]
+    for (let c = 0; c < 3; c++) {
+      result.matrix[0][c] = columns[c].x
+      result.matrix[1][c] = columns[c].y
+      result.matrix[2][c] = columns[c].z
+    }
+    return { matrix: result, angleError }
   }
 
   static vanishingPointIndexForAxis(positiveAxis: Axis, vanishingPointAxes: [Axis, Axis, Axis]): number {
@@ -743,7 +788,10 @@ export default class Solver {
     vp2: Point2D,
     relativeFocalLength: number,
     imageWidth: number,
-    imageHeight: number
+    imageHeight: number,
+    // With a focal length that was not computed from the two vanishing points,
+    // their directions are only approximately perpendicular. Make them so.
+    orthogonalize: boolean = false
   ): CameraParameters | null {
 
     let cameraParameters: CameraParameters = {
@@ -817,6 +865,16 @@ export default class Solver {
     let cameraRotationMatrix = this.computeCameraRotationMatrix(
       vp1, vp2, relativeFocalLength, principalPoint
     )
+    if (orthogonalize) {
+      const { matrix, angleError } = this.orthonormalizedRotation(cameraRotationMatrix)
+      cameraRotationMatrix = matrix
+      if (angleError > this.MAX_FIXED_FOCAL_LENGTH_ANGLE_ERROR) {
+        result.warnings.push(
+          `The vanishing points don't match the shared focal length (axes off by ${(angleError * 180 / Math.PI).toFixed(1)}°). ` +
+          'Check the vanishing point lines, or use a per-image focal length.'
+        )
+      }
+    }
     if (Math.abs(cameraRotationMatrix.determinant - 1) > 1e-7) { // TODO: eps
       result.errors.push('Invalid vanishing point configuration. Rotation determinant ' + cameraRotationMatrix.determinant.toFixed(5))
       return null

@@ -82,7 +82,7 @@ export default class AppMenuManager {
     }
 
     let openImageItem = {
-      label: 'Open image',
+      label: 'Add Images…',
       id: 'open-image',
       accelerator: 'CommandOrControl+Shift+O',
       click: () => {

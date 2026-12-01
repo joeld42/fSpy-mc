@@ -32,3 +32,13 @@ export function loadImage(
     onError()
   }
 }
+
+export function loadImageAsync(imageData: Uint8Array): Promise<{ width: number, height: number, url: string }> {
+  return new Promise((resolve, reject) => {
+    loadImage(
+      imageData,
+      (width, height, url) => resolve({ width, height, url }),
+      () => reject(new Error('Failed to load image'))
+    )
+  })
+}

@@ -1,0 +1,136 @@
+/**
+ * fSpy
+ * Copyright (c) 2020 - Per Gantelius
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+import Solver from './solver'
+import { SolverResult } from './solver-result'
+import { ImageDocument } from '../types/image-document'
+import { CameraConfig, CameraSolveInfo, FocalLengthMode } from '../types/camera-config'
+import { CalibrationMode } from '../types/global-settings'
+import { mergeCameraSettings, presetFocalLength } from '../store/effective-image'
+
+export interface ProjectSolverResult {
+  results: { [imageId: string]: SolverResult }
+  cameraSolveInfo: { [cameraId: string]: CameraSolveInfo }
+}
+
+// Warn when a shared focal length camera's per image estimates differ more than this
+const MAX_FOCAL_LENGTH_SPREAD = 0.05
+
+/**
+ * Solves one image. imageWithCamera must have its camera settings merged
+ * in (see mergeCameraSettings)
+ */
+export function solveImage(imageWithCamera: ImageDocument, fixedRelativeFocalLength?: number): SolverResult {
+  const image = imageWithCamera
+  if (image.globalSettings.calibrationMode == CalibrationMode.OneVanishingPoint) {
+    return Solver.solve1VP(
+      image.calibrationSettingsBase,
+      image.calibrationSettings1VP,
+      image.controlPointsStateBase,
+      image.controlPointsState1VP,
+      image.image
+    )
+  }
+  return Solver.solve2VP(
+    image.calibrationSettingsBase,
+    image.calibrationSettings2VP,
+    image.controlPointsStateBase,
+    image.controlPointsState2VP,
+    image.image,
+    fixedRelativeFocalLength
+  )
+}
+
+/**
+ * Solves every image in a project. Images are solved independently, except
+ * that images whose camera has a shared focal length all use one focal
+ * length: the camera preset's, else the mean of what the camera's 2VP images
+ * give when solved on their own, else the camera's manually entered value.
+ */
+export function solveProject(images: ImageDocument[], cameras: CameraConfig[]): ProjectSolverResult {
+  const cameraById = new Map(cameras.map(camera => [camera.id, camera]))
+  const cameraOf = (image: ImageDocument) => cameraById.get(image.cameraId) ?? cameras[0]
+
+  const results: { [imageId: string]: SolverResult } = {}
+  const cameraSolveInfo: { [cameraId: string]: CameraSolveInfo } = {}
+
+  // Images with a per image focal length
+  for (const image of images) {
+    const camera = cameraOf(image)
+    if (!camera || camera.focalLengthMode !== FocalLengthMode.Shared) {
+      results[image.id] = solveImage(camera ? mergeCameraSettings(image, camera, null) : image)
+    }
+  }
+
+  // Images sharing a focal length, one camera at a time
+  for (const camera of cameras) {
+    if (camera.focalLengthMode !== FocalLengthMode.Shared) {
+      continue
+    }
+    const cameraImages = images.filter(image => cameraOf(image) === camera)
+    if (cameraImages.length === 0) {
+      continue
+    }
+
+    // Estimate the focal length from the 2VP images, solved independently
+    const estimates: { imageId: string, focalLength: number }[] = []
+    for (const image of cameraImages) {
+      if (image.globalSettings.calibrationMode != CalibrationMode.TwoVanishingPoints) {
+        continue
+      }
+      const independent = solveImage(mergeCameraSettings(image, camera, null))
+      if (independent.cameraParameters && independent.errors.length === 0) {
+        estimates.push({
+          imageId: image.id,
+          focalLength: Solver.absoluteFocalLength(independent.cameraParameters.relativeFocalLength, camera.cameraData)
+        })
+      }
+    }
+
+    const fromPreset = presetFocalLength(camera)
+    let focalLength: number
+    let sourceImageIds: string[] = []
+    if (fromPreset !== undefined) {
+      focalLength = fromPreset
+    } else if (estimates.length > 0) {
+      focalLength = estimates.reduce((sum, e) => sum + e.focalLength, 0) / estimates.length
+      sourceImageIds = estimates.map(e => e.imageId)
+    } else {
+      focalLength = camera.sharedFocalLength
+    }
+    cameraSolveInfo[camera.id] = { focalLength, sourceImageIds }
+
+    const spread = estimates.length > 1
+      ? (Math.max(...estimates.map(e => e.focalLength)) - Math.min(...estimates.map(e => e.focalLength))) / focalLength
+      : 0
+
+    const fixedRelativeFocalLength = Solver.relativeFocalLength(focalLength, camera.cameraData)
+    for (const image of cameraImages) {
+      const result = solveImage(mergeCameraSettings(image, camera, focalLength), fixedRelativeFocalLength)
+      if (spread > MAX_FOCAL_LENGTH_SPREAD) {
+        result.warnings.push(
+          `The images using camera "${camera.name}" give focal lengths that differ by ${(spread * 100).toFixed(0)}%. ` +
+          'If it has a zoom lens, use a per-image focal length.'
+        )
+      }
+      results[image.id] = result
+    }
+  }
+
+  return { results, cameraSolveInfo }
+}

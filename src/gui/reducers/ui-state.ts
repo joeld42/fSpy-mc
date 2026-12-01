@@ -62,7 +62,7 @@ export function uiState(state: UIState | undefined, action: AppAction): UIState 
         ...state,
         sidePanelsAreVisible: action.panelsAreVisible
       }
-    case ActionTypes.LOAD_STATE:
+    case ActionTypes.LOAD_PROJECT:
       window.fspy.send(
         SetDocumentStateMessage.type,
         new SetDocumentStateMessage(
