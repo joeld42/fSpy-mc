@@ -16,21 +16,53 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, Menu, clipboard } from 'electron'
 import { OpenProjectMessage, OpenImageMessage, SaveProjectMessage, SaveProjectAsMessage, NewProjectMessage, ExportMessage, ExportType, SetSidePanelVisibilityMessage } from './ipc-messages'
-const path = require('path')
-const url = require('url')
-
 import windowStateKeeper from 'electron-window-state'
 import { SpecifyProjectPathMessage, SpecifyExportPathMessage, SetDocumentStateMessage, OpenDroppedProjectMessage } from '../gui/ipc-messages'
 import { basename, join } from 'path'
 import AppMenuManager from './app-menu-manager'
-import ProjectFile from '../gui/io/project-file'
 import { Palette } from '../gui/style/palette'
-import { openSync, writeSync, closeSync } from 'fs'
+import { openSync, closeSync, readFileSync, writeFileSync } from 'fs'
 import { CLI } from '../cli/cli'
+import { isProjectFile, readProjectFile, writeProjectFile, EXAMPLE_PROJECT_FILENAME } from './project-file-io'
+import { AppInfo, IpcChannel } from '../shared/fspy-api'
 
-app.allowRendererProcessReuse = true
+const isDev = !app.isPackaged
+
+// Bundled resources (example project, icons). In packaged builds these are
+// copied to the resources folder by electron-builder (see extraResources)
+function resourcePath(fileName: string): string {
+  return isDev
+    ? join(app.getAppPath(), 'assets', 'electron', fileName)
+    : join(process.resourcesPath, fileName)
+}
+
+const exampleProjectPath = () => resourcePath(EXAMPLE_PROJECT_FILENAME)
+
+// Handlers backing the preload API (src/preload/index.ts)
+function registerPreloadAPIHandlers() {
+  ipcMain.on(IpcChannel.getAppInfo, (event) => {
+    const info: AppInfo = {
+      version: app.getVersion(),
+      exampleProjectPath: exampleProjectPath()
+    }
+    event.returnValue = info
+  })
+  ipcMain.handle(IpcChannel.readFile, (_, path: string) => new Uint8Array(readFileSync(path)))
+  ipcMain.handle(IpcChannel.isProjectFile, (_, path: string) => isProjectFile(path))
+  ipcMain.handle(IpcChannel.readProjectFile, (_, path: string) => readProjectFile(path))
+  ipcMain.handle(
+    IpcChannel.writeProjectFile,
+    (_, path: string, stateJson: string, imageData: Uint8Array | null) => writeProjectFile(path, stateJson, imageData)
+  )
+  ipcMain.on(IpcChannel.showErrorBox, (_, title: string, content: string) => {
+    dialog.showErrorBox(title, content)
+  })
+  ipcMain.on(IpcChannel.writeClipboardText, (_, text: string) => {
+    clipboard.writeText(text)
+  })
+}
 
 let mainWindow: Electron.BrowserWindow | null = null
 
@@ -46,7 +78,7 @@ let initialOpenMessage: OpenProjectMessage | null = null
 let windowHasAppeared = false
 
 // macOS only
-app.on('open-file', (event: Event, filePath: string) => {
+app.on('open-file', (event, filePath) => {
   if (mainWindow === null) {
     initialOpenMessage = new OpenProjectMessage(filePath, false)
     if (windowHasAppeared) {
@@ -99,12 +131,13 @@ function createWindow() {
     minWidth: minWidth,
     minHeight: minHeight,
     show: false,
-    icon: windowIconPath,
+    ...(windowIconPath ? { icon: windowIconPath } : {}),
     backgroundColor: Palette.imagePanelBackgroundColor,
     webPreferences: {
-      // Allow loading local files in dev mode
-      webSecurity: process.env.DEV === undefined,
-      nodeIntegration: true
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false
     }
   })
 
@@ -207,7 +240,7 @@ function createWindow() {
       onOpenExampleProject: () => {
         showDiscardChangesDialogIfNeeded(mainWindow, (didCancel: boolean) => {
           if (!didCancel) {
-            let projectPath = ProjectFile.exampleProjectPath
+            let projectPath = exampleProjectPath()
             if (mainWindow) {
               window.webContents.send(
                 OpenProjectMessage.type,
@@ -255,7 +288,7 @@ function createWindow() {
   // Prevent following links, e.g when they are dropped
   // on the app window
   window.webContents.on('will-navigate', ev => {
-    if (process.env.DEV) {
+    if (isDev) {
       // Allow this event in dev builds, since auto reload
       // relies on it
     } else {
@@ -291,7 +324,7 @@ function createWindow() {
           const fd = openSync(filePath, 'r')
           closeSync(fd)
 
-          if (ProjectFile.isProjectFile(filePath)) {
+          if (isProjectFile(filePath)) {
             window.webContents.send(
               OpenProjectMessage.type,
               new OpenProjectMessage(filePath, false)
@@ -315,32 +348,26 @@ function createWindow() {
       }
     }
 
-    if (process.env.DEV) {
+    if (isDev) {
       // show dev tools
       window.webContents.openDevTools({ mode: 'bottom' })
     }
   })
 
-  const startUrl = url.format({
-    pathname: path.join(__dirname, '../build/index.html'),
-    protocol: 'file:',
-    slashes: true
-  })
-
-  const devUrl = 'http://localhost:8080'
-
-  window.loadURL(
-    process.env.DEV ? devUrl : startUrl
-  ).then((_) => {
-    //
-  }).catch((_) => {
-    //
+  // electron-vite sets ELECTRON_RENDERER_URL to the dev server URL
+  // when running `yarn dev`
+  const rendererUrl = process.env['ELECTRON_RENDERER_URL']
+  const loaded = isDev && rendererUrl
+    ? window.loadURL(rendererUrl)
+    : window.loadFile(join(__dirname, '../renderer/index.html'))
+  loaded.catch((error) => {
+    console.error('Failed to load renderer', error)
   })
 
   Menu.setApplicationMenu(appMenuManager.menu)
   appMenuManager.setExitFullScreenItemEnabled(false)
 
-  window.on('close', (event: Event) => {
+  window.on('close', (event) => {
     showDiscardChangesDialogIfNeeded(window, (didCancel: boolean) => {
       if (didCancel) {
         event.preventDefault()
@@ -361,13 +388,13 @@ function createWindow() {
     })
   })
 
-  window.on('enter-full-screen', (_: Event) => {
+  window.on('enter-full-screen', () => {
     appMenuManager.setEnterFullScreenItemEnabled(false)
     appMenuManager.setExitFullScreenItemEnabled(true)
     window.setMenuBarVisibility(false)
   })
 
-  window.on('leave-full-screen', (_: Event) => {
+  window.on('leave-full-screen', () => {
     window.webContents.send(
       SetSidePanelVisibilityMessage.type,
       new SetSidePanelVisibilityMessage(true)
@@ -401,9 +428,7 @@ function createWindow() {
       {}
     ).then((result) => {
       if (!result.canceled && result.filePath) {
-        let file = openSync(result.filePath, 'w')
-        writeSync(file, message.data)
-        closeSync(file)
+        writeFileSync(result.filePath, message.data)
       }
     }).catch((_) => {
       //
@@ -518,6 +543,7 @@ app.on('ready', () => {
     process.exit()
   } else {
     // We're in GUI mode.
+    registerPreloadAPIHandlers()
     createWindow()
   }
 })

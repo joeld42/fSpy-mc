@@ -1,18 +1,21 @@
 {
-  "compileOnSave": false,
   "compilerOptions": {
-    "target": "es2015",
-    "moduleResolution": "node",
-    "pretty": true,
-    "newLine": "LF",
-    "allowSyntheticDefaultImports": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react",
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
-    "sourceMap": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
-    "allowJs": true,
-    "jsx": "preserve"
-  }
+    "noEmit": true
+  },
+  "include": ["src", "tests", "electron.vite.config.ts"]
 }

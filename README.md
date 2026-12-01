@@ -19,7 +19,9 @@ Interested in writing an importer for your favorite application? Then the [fSpy 
 
 The following instructions are for developers. If you just want to run the app, [download the latest executable for your platform](https://github.com/stuffmatic/fSpy/releases).
 
-fSpy is written in [Typescript](https://www.typescriptlang.org) using [Electron](https://electronjs.org), [React](https://reactjs.org) and [Redux](https://redux.js.org). [Visual Studio Code](https://code.visualstudio.com) is recommended for a pleasant editing experience.
+fSpy is written in [TypeScript](https://www.typescriptlang.org) using [Electron](https://electronjs.org), [React](https://reactjs.org) and [Redux](https://redux.js.org), and built with [electron-vite](https://electron-vite.org). [Visual Studio Code](https://code.visualstudio.com) is recommended for a pleasant editing experience.
+
+The required Node and Yarn versions are pinned in `package.json`. With [Volta](https://volta.sh) installed they are picked up automatically; otherwise use Node 22.12+ and Yarn 1.
 
 To install necessary dependencies, run
 
@@ -27,15 +29,27 @@ To install necessary dependencies, run
 yarn
 ```
 
-The `src` folder contains two subfolders `main` and `gui`, containing code for the [Electron main and renderer processes](https://electronjs.org/docs/tutorial/application-architecture) respectively.
+The `src` folder is organized as follows
 
-Here's how to run the app in development mode
+* `main` - the [Electron main process](https://www.electronjs.org/docs/latest/tutorial/process-model): windows, menus, dialogs and file IO
+* `preload` - the preload script, which exposes a small API (`window.fspy`, see `src/shared/fspy-api.ts`) to the renderer
+* `gui` - the renderer process (the React app). It runs sandboxed with context isolation, so it has no direct access to Node or Electron APIs; use `window.fspy` instead
+* `cli` - the command line interface, which runs in the main process
 
-1. Run `yarn dev-server` in a separate terminal tab to start the dev server
-2. Run `yarn build-dev` to build both the main and GUI code. This build step is needed to generate main process code used to start up the app.
-3. Run `yarn electron-dev` in a separate terminal tab to start an Electron instance which uses the dev server to provide automatic reloading on GUI code changes.
+To run the app in development mode, run
 
-⚠️ The current build process is not ideal. For example, it lacks support for live reloading on main process code changes. Changes to main process code require a manual rebuild, i.e steps 2-3, in order to show up in the app.
+```
+yarn dev
+```
+
+This starts a Vite dev server and an Electron instance. Changes to GUI code reload the window automatically, and changes to main process or preload code rebuild and restart the app automatically.
+
+Other useful commands
+
+* `yarn test` - run the tests ([Vitest](https://vitest.dev))
+* `yarn typecheck` - type check all code
+* `yarn lint` - lint all code ([ESLint](https://eslint.org) with [neostandard](https://github.com/neostandard/neostandard))
+* `yarn build` - production build to `out/`, and `yarn preview` to run it
 
 
 ## Creating binaries for distribution
@@ -46,4 +60,4 @@ To create executables for distribution, run
 yarn dist
 ```
 
-which invokes [Electron builder](https://github.com/electron-userland/electron-builder).
+which invokes [Electron builder](https://github.com/electron-userland/electron-builder). Use `yarn dist-preview` for a quick unpacked build of the current platform in `dist/`.

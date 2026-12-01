@@ -19,7 +19,6 @@
 import { ActionTypes, AppAction } from '../actions'
 import { UIState } from '../types/ui-state'
 import { defaultUIState } from '../defaults/ui-state'
-import { ipcRenderer } from 'electron'
 import { SetDocumentStateMessage } from '../ipc-messages'
 
 export function uiState(state: UIState | undefined, action: AppAction): UIState {
@@ -31,7 +30,7 @@ export function uiState(state: UIState | undefined, action: AppAction): UIState 
 
   switch (action.type) {
     case ActionTypes.SET_PROJECT_HAS_UNSAVED_CHANGES:
-      ipcRenderer.send(
+      window.fspy.send(
         SetDocumentStateMessage.type,
         new SetDocumentStateMessage(true, undefined, undefined)
       )
@@ -40,7 +39,7 @@ export function uiState(state: UIState | undefined, action: AppAction): UIState 
         projectHasUnsavedChanges: true
       }
     case ActionTypes.SET_PROJECT_FILE_PATH:
-      ipcRenderer.send(
+      window.fspy.send(
         SetDocumentStateMessage.type,
         new SetDocumentStateMessage(false, action.projectFilePath, false)
       )
@@ -49,7 +48,7 @@ export function uiState(state: UIState | undefined, action: AppAction): UIState 
         projectFilePath: action.projectFilePath
       }
     case ActionTypes.LOAD_DEFAULT_STATE:
-      ipcRenderer.send(
+      window.fspy.send(
         SetDocumentStateMessage.type,
         new SetDocumentStateMessage(false, null, false)
       )
@@ -64,7 +63,7 @@ export function uiState(state: UIState | undefined, action: AppAction): UIState 
         sidePanelsAreVisible: action.panelsAreVisible
       }
     case ActionTypes.LOAD_STATE:
-      ipcRenderer.send(
+      window.fspy.send(
         SetDocumentStateMessage.type,
         new SetDocumentStateMessage(
           false,

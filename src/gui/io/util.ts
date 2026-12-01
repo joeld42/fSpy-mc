@@ -16,14 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { join } from 'path'
-
 export function loadImage(
-  imageBuffer: Buffer,
+  imageData: Uint8Array,
   onLoad: (width: number, height: number, url: string) => void,
   onError: () => void
 ) {
-  let blob = new Blob([imageBuffer])
+  let blob = new Blob([imageData as Uint8Array<ArrayBuffer>])
   let url = URL.createObjectURL(blob)
   let image = new Image()
   image.src = url
@@ -33,28 +31,4 @@ export function loadImage(
   image.onerror = (_) => {
     onError()
   }
-}
-
-export function resourceURL(fileName: string): string {
-  if (process.resourcesPath != null) {
-    if (process.env.DEV) {
-      return join(`file://${process.cwd()}`, 'assets/electron', fileName)
-    } else {
-      return join(process.resourcesPath, fileName)
-    }
-  }
-
-  return ''
-}
-
-export function resourcePath(fileName: string): string {
-  if (process.resourcesPath != null) {
-    if (process.env.DEV) {
-      return join(process.cwd(), 'assets/electron', fileName)
-    } else {
-      return join(process.resourcesPath, fileName)
-    }
-  }
-
-  return ''
 }

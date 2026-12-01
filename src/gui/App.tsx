@@ -28,10 +28,8 @@ import { GlobalSettings } from './types/global-settings'
 import { UIState } from './types/ui-state'
 import { ImageState } from './types/image-state'
 import { SolverResult } from './solver/solver-result'
-import { ipcRenderer, remote } from 'electron'
 import { NewProjectMessage, OpenProjectMessage, SaveProjectMessage, SaveProjectAsMessage, OpenImageMessage, ExportMessage, ExportType, SetSidePanelVisibilityMessage } from '../main/ipc-messages'
 import ProjectFile from './io/project-file'
-import { readFileSync } from 'fs'
 import { SpecifyProjectPathMessage, OpenDroppedProjectMessage, SpecifyExportPathMessage } from './ipc-messages'
 import { loadImage } from './io/util'
 import store from './store/store'
@@ -83,14 +81,15 @@ class App extends React.PureComponent<AppProps> {
       if (ev.dataTransfer != null) {
         let firstFile = ev.dataTransfer.files[0]
         if (firstFile) {
-          let filePath = firstFile.path
-          let isProjectFile = ProjectFile.isProjectFile(filePath)
-          if (isProjectFile) {
-            this.props.onProjectFileDropped(filePath)
-          } else {
-            // try to open the file as an image
-            this.props.onImageFileDropped(filePath)
-          }
+          let filePath = window.fspy.getPathForFile(firstFile)
+          window.fspy.isProjectFile(filePath).then((isProjectFile) => {
+            if (isProjectFile) {
+              this.props.onProjectFileDropped(filePath)
+            } else {
+              // try to open the file as an image
+              this.props.onImageFileDropped(filePath)
+            }
+          }).catch(console.error)
         }
         ev.preventDefault()
         return false
@@ -112,35 +111,35 @@ class App extends React.PureComponent<AppProps> {
   }
 
   private registerIPCHandlers() {
-    ipcRenderer.on(NewProjectMessage.type, (_: any, __: NewProjectMessage) => {
+    window.fspy.on(NewProjectMessage.type, (_: NewProjectMessage) => {
       this.props.onNewProjectIPCMessage()
     })
 
-    ipcRenderer.on(OpenProjectMessage.type, (_: any, message: OpenProjectMessage) => {
+    window.fspy.on(OpenProjectMessage.type, (message: OpenProjectMessage) => {
       this.props.onOpenProjectIPCMessage(message.filePath, message.isExampleProject)
     })
 
-    ipcRenderer.on(SaveProjectMessage.type, (_: any, __: SaveProjectMessage) => {
+    window.fspy.on(SaveProjectMessage.type, (_: SaveProjectMessage) => {
       if (this.props.uiState.projectFilePath) {
         this.props.onSaveProjectAsIPCMessage(this.props.uiState.projectFilePath)
       } else {
-        ipcRenderer.send(SpecifyProjectPathMessage.type, new SpecifyProjectPathMessage())
+        window.fspy.send(SpecifyProjectPathMessage.type, new SpecifyProjectPathMessage())
       }
     })
 
-    ipcRenderer.on(SaveProjectAsMessage.type, (_: any, message: SaveProjectAsMessage) => {
+    window.fspy.on(SaveProjectAsMessage.type, (message: SaveProjectAsMessage) => {
       this.props.onSaveProjectAsIPCMessage(message.filePath)
     })
 
-    ipcRenderer.on(OpenImageMessage.type, (_: any, message: OpenImageMessage) => {
+    window.fspy.on(OpenImageMessage.type, (message: OpenImageMessage) => {
       this.props.onOpenImageIPCMessage(message.filePath)
     })
 
-    ipcRenderer.on(ExportMessage.type, (_: any, message: ExportMessage) => {
+    window.fspy.on(ExportMessage.type, (message: ExportMessage) => {
       this.props.onExportIPCMessage(message.exportType)
     })
 
-    ipcRenderer.on(SetSidePanelVisibilityMessage.type, (_: any, message: SetSidePanelVisibilityMessage) => {
+    window.fspy.on(SetSidePanelVisibilityMessage.type, (message: SetSidePanelVisibilityMessage) => {
       this.props.onSetSidePanelVisibilityIPCMessage(message.panelsAreVisible)
     })
   }
@@ -158,53 +157,56 @@ export function mapStateToProps(state: StoreState) {
 export function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
   return {
     onImageFileDropped: (imagePath: string) => {
-      let imageBuffer = readFileSync(imagePath)
-      // TODO: good to do async loading here?
-      loadImage(
-        imageBuffer,
-        (width: number, height: number, url: string) => {
-          dispatch(setImage(url, imageBuffer, width, height))
-        },
-        () => {
-          remote.dialog.showErrorBox(
-            'Failed to load image data',
-            'Could not load the image data. Is this a valid image file?'
-          )
-        }
-      )
+      const showError = () => {
+        window.fspy.showErrorBox(
+          'Failed to load image data',
+          'Could not load the image data. Is this a valid image file?'
+        )
+      }
+      window.fspy.readFile(imagePath).then((imageData) => {
+        loadImage(
+          imageData,
+          (width: number, height: number, url: string) => {
+            dispatch(setImage(url, imageData, width, height))
+          },
+          showError
+        )
+      }).catch(showError)
     },
     onProjectFileDropped: (projectPath: string) => {
-      ipcRenderer.send(
+      window.fspy.send(
         OpenDroppedProjectMessage.type,
         new OpenDroppedProjectMessage(projectPath)
       )
     },
     onOpenExampleProjectPressed: () => {
-      ProjectFile.loadExample(dispatch)
+      ProjectFile.loadExample(dispatch).catch(console.error)
     },
     onNewProjectIPCMessage: () => {
       dispatch(loadDefaultState())
     },
     onOpenProjectIPCMessage: (filePath: string, isExampleProject: boolean) => {
-      ProjectFile.load(filePath, dispatch, isExampleProject)
+      ProjectFile.load(filePath, dispatch, isExampleProject).catch(console.error)
     },
     onSaveProjectAsIPCMessage: (filePath: string) => {
-      ProjectFile.save(filePath, dispatch)
+      ProjectFile.save(filePath, dispatch).catch(console.error)
     },
     onOpenImageIPCMessage: (imagePath: string) => {
-      let imageBuffer = readFileSync(imagePath)
-      loadImage(
-        imageBuffer,
-        (width: number, height: number, url: string) => {
-          dispatch(setImage(url, imageBuffer, width, height))
-        },
-        () => {
-          alert('Failed to load image')
-        }
-      )
+      const showError = () => {
+        alert('Failed to load image')
+      }
+      window.fspy.readFile(imagePath).then((imageData) => {
+        loadImage(
+          imageData,
+          (width: number, height: number, url: string) => {
+            dispatch(setImage(url, imageData, width, height))
+          },
+          showError
+        )
+      }).catch(showError)
     },
     onOpenExampleProjectIPCMessage: () => {
-      ProjectFile.loadExample(dispatch)
+      ProjectFile.loadExample(dispatch).catch(console.error)
     },
     onExportIPCMessage: (exportType: ExportType) => {
       let dataToExport: any | null = null
@@ -222,7 +224,7 @@ export function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
       }
 
       if (dataToExport) {
-        ipcRenderer.send(
+        window.fspy.send(
           SpecifyExportPathMessage.type,
           new SpecifyExportPathMessage(exportType, dataToExport)
         )
