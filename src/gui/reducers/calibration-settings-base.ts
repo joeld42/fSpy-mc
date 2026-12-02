@@ -51,6 +51,12 @@ export function calibrationSettingsBase(state: CalibrationSettingsBase | undefin
         ...state,
         secondVanishingPointAxis: action.axis
       }
+    case ActionTypes.SET_VANISHING_POINT_AXES:
+      return {
+        ...state,
+        firstVanishingPointAxis: action.first,
+        secondVanishingPointAxis: action.second
+      }
   }
 
   return state

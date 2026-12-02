@@ -60,6 +60,8 @@ interface Overlay3DPanelProps {
   cameraParameters: CameraParameters
   globalSettings: GlobalSettings,
   referenceDistanceAxis: Axis | null
+  /** Where the guide and axes are drawn, in world coordinates. The origin if not given */
+  center?: Vector3D
 }
 
 export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelProps> {
@@ -113,14 +115,14 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
 
     let projectedFaces: Point2D[][] = []
     for (let face of [zMinFace, zMaxFace]) {
-      let projected = face.map((vector: Vector3D) => this.project(vector.multipliedByScalar(size)))
+      let projected = face.map((vector: Vector3D) => this.projectFromCenter(vector.multipliedByScalar(size)))
       projectedFaces.push(projected)
     }
 
     let projectedEdges: Point2D[][] = []
     for (let edge of edges) {
       projectedEdges.push(
-        edge.map((vector: Vector3D) => this.project(vector.multipliedByScalar(size)))
+        edge.map((vector: Vector3D) => this.projectFromCenter(vector.multipliedByScalar(size)))
       )
     }
 
@@ -177,8 +179,8 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
     let gridLines2D: [Point2D, Point2D][] = []
     for (let gridLine3D of gridLines3D) {
       gridLines2D.push([
-        this.project(gridLine3D[0]),
-        this.project(gridLine3D[1])
+        this.projectFromCenter(gridLine3D[0]),
+        this.projectFromCenter(gridLine3D[1])
       ])
     }
 
@@ -197,8 +199,8 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
   private get normalizationFactor(): number {
     const viewTransform = this.props.cameraParameters.viewTransform
     let fov = this.props.cameraParameters.horizontalFieldOfView
-    let translation = new Vector3D(viewTransform.matrix[0][3], viewTransform.matrix[1][3], viewTransform.matrix[2][3])
-    let l = translation.length
+    // The distance from the camera to the guide's center
+    let l = viewTransform.transformedVector(this.props.center ?? new Vector3D()).length
     let s = Math.atan(0.5 * fov)
     return l * s
   }
@@ -234,7 +236,7 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
 
   private renderAxis(axis: Axis, axisLength: number, color: string, arrowAndLabelOnly: boolean) {
     let arrowSize = 0.12 * axisLength
-    let projectedOrigin = this.project(new Vector3D())
+    let projectedOrigin = this.projectFromCenter(new Vector3D())
     let endpoint = new Vector3D()
     let axisNormal = new Vector3D()
     switch (axis) {
@@ -257,14 +259,14 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
 
     let axisDirection = endpoint.normalized()
     let arrowWidth = 0.7
-    let arrowWedgeStart = this.project(
+    let arrowWedgeStart = this.projectFromCenter(
       new Vector3D(
         endpoint.x + arrowSize * (arrowWidth * axisNormal.x - axisDirection.x),
         endpoint.y + arrowSize * (arrowWidth * axisNormal.y - axisDirection.y),
         endpoint.z + arrowSize * (arrowWidth * axisNormal.z - axisDirection.z)
       )
     )
-    let arrowWedgeEnd = this.project(
+    let arrowWedgeEnd = this.projectFromCenter(
       new Vector3D(
         endpoint.x + arrowSize * (-arrowWidth * axisNormal.x - axisDirection.x),
         endpoint.y + arrowSize * (-arrowWidth * axisNormal.y - axisDirection.y),
@@ -272,8 +274,8 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
       )
     )
 
-    let projectedEndpoint = this.project(endpoint)
-    let labelPosition = this.project(endpoint.multipliedByScalar(1.1))
+    let projectedEndpoint = this.projectFromCenter(endpoint)
+    let labelPosition = this.projectFromCenter(endpoint.multipliedByScalar(1.1))
     return (
       <Group>
         {arrowAndLabelOnly ? null : (<Line
@@ -289,6 +291,11 @@ export default class Overlay3DPanel extends React.PureComponent<Overlay3DPanelPr
         {axisGlyph(axis, labelPosition, 8)}
       </Group>
     )
+  }
+
+  /** Projects a point given relative to the guide's center */
+  private projectFromCenter(point: Vector3D): Point2D {
+    return this.project(this.props.center ? point.added(this.props.center) : point)
   }
 
   private project(point: Vector3D): Point2D {

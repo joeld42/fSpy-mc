@@ -33,6 +33,7 @@ import PrincipalPointControl from './principal-point-control'
 import { SolverResult } from '../../solver/solver-result'
 import CoordinatesUtil, { ImageCoordinateFrame } from '../../solver/coordinates-util'
 import Overlay3DPanel from './overlay-3d-panel'
+import { guideCenter } from '../../solver/guide-center'
 import ReferenceDistanceControl from './reference-distance-control'
 import Solver from '../../solver/solver'
 import MathUtil from '../../solver/math-util'
@@ -76,6 +77,8 @@ export interface ControlPointsPanelProps {
   originIsPlaced: boolean
   /** Where the alignment of the images puts the origin and markers in this image, relative coordinates */
   predictedPositions: { [markerId: string]: ControlPointState }
+  /** The markers' solved world positions, if this image is aligned with the others (so its camera is in the same world frame) */
+  markerWorldPositions: { [markerId: string]: [number, number, number] }
 }
 
 export default class ControlPointsPanel extends React.Component<ControlPointsPanelProps, ControlPointsPanelState> {
@@ -227,6 +230,19 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
     )
   }
 
+  // The 3D guide is drawn at the selected marker (the last one placed, moved
+  // or picked) if it's placed in this image, so it's useful in images where
+  // the origin isn't visible. Else at the origin
+  private guideCenter() {
+    const cameraParameters = this.props.solverResult.cameraParameters
+    const markerId = this.props.selectedMarkerId
+    const imagePosition = markerId ? this.props.markerPositions[markerId] : undefined
+    if (!cameraParameters || !markerId || !imagePosition) {
+      return undefined
+    }
+    return guideCenter(cameraParameters, imagePosition, this.props.markerWorldPositions[markerId] ?? null)
+  }
+
   private render3DOverlay() {
     let imageAABB = this.imageAbsoluteAABB()
     let cameraParameters = this.props.solverResult.cameraParameters
@@ -241,6 +257,7 @@ export default class ControlPointsPanel extends React.Component<ControlPointsPan
         height={this.state.height}
         cameraParameters={cameraParameters}
         globalSettings={this.props.globalSettings}
+        center={this.guideCenter()}
       />
     )
 

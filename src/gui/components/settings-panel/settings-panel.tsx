@@ -31,6 +31,14 @@ import { Palette } from '../../style/palette'
 import NumericInputField from '../common/numeric-input-field'
 import CameraSelectorContainer from '../../containers/camera-selector-container'
 import MarkersPanelContainer from '../../containers/markers-panel-container'
+import { flippedAxes, AxisName } from '../../solver/axis-flip'
+
+// Each flip button turns the scene 180° about the axis it doesn't name
+const AXIS_FLIPS: { label: string, keep: AxisName }[] = [
+  { label: 'X Y', keep: 'z' },
+  { label: 'X Z', keep: 'y' },
+  { label: 'Y Z', keep: 'x' }
+]
 
 export default class SettingsPanel extends React.PureComponent<SettingsContainerProps> {
   render() {
@@ -77,6 +85,8 @@ export default class SettingsPanel extends React.PureComponent<SettingsContainer
                   onChange={this.props.onSecondVanishingPointAxisChange}
                 />
               </div>
+              <PanelSpacer />
+              {this.renderAxisFlips()}
             </div>
             <div className='panel-section'>
               <div className='panel-group-title'>
@@ -123,6 +133,30 @@ export default class SettingsPanel extends React.PureComponent<SettingsContainer
             <MarkersPanelContainer />
           </div>
         </div>
+      </div>
+    )
+  }
+
+  // Buttons flipping two of the axes, for when the axes' directions were guessed wrong
+  private renderAxisFlips() {
+    const { firstVanishingPointAxis, secondVanishingPointAxis } = this.props.calibrationSettingsBase
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <span style={{ paddingRight: 2, paddingLeft: 4 }}>Flip</span>
+        {AXIS_FLIPS.map(({ label, keep }) => (
+          <button
+            key={keep}
+            className='marker-button'
+            title={`Flip the ${label.replace(' ', ' and ')} axes, keeping ${keep.toUpperCase()}: turns the scene 180° about ${keep.toUpperCase()}. ` +
+              '(One axis alone can\'t be flipped: that would mirror the scene.)'}
+            onClick={() => {
+              const flipped = flippedAxes(firstVanishingPointAxis, secondVanishingPointAxis, keep)
+              this.props.onVanishingPointAxesChange(flipped.first, flipped.second)
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
     )
   }

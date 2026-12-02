@@ -77,6 +77,7 @@ interface ControlPointsContainerProps {
   selectedMarkerId: string | null
   originIsPlaced: boolean
   predictedPositions: { [markerId: string]: ControlPointState }
+  markerWorldPositions: { [markerId: string]: [number, number, number] }
 }
 
 class ControlPointsContainer extends React.Component<ControlPointsContainerProps & ControlPointsContainerCallbacks> {
@@ -99,12 +100,14 @@ class ControlPointsContainer extends React.Component<ControlPointsContainerProps
         selectedMarkerId={this.props.selectedMarkerId}
         originIsPlaced={this.props.originIsPlaced}
         predictedPositions={this.props.predictedPositions}
+        markerWorldPositions={this.props.markerWorldPositions}
       />
     )
   }
 }
 
 const noPredictions = {}
+const noWorldPositions = {}
 
 export function mapStateToProps(state: StoreState) {
   const image = activeImage(state)
@@ -123,7 +126,11 @@ export function mapStateToProps(state: StoreState) {
     markerPositions: image.markerPositions,
     selectedMarkerId: state.uiState.selectedMarkerId,
     originIsPlaced: image.originIsPlaced,
-    predictedPositions: state.alignment.predictedPositions[image.id] ?? noPredictions
+    predictedPositions: state.alignment.predictedPositions[image.id] ?? noPredictions,
+    // Only in the world frame of this image's camera if it's aligned with the others
+    markerWorldPositions: ['aligned', 'reference'].includes(state.alignment.images[image.id]?.status ?? '')
+      ? state.alignment.markerWorldPositions
+      : noWorldPositions
   }
 }
 

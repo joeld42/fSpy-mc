@@ -78,6 +78,7 @@ export enum ActionTypes {
   SET_PRINCIPAL_POINT_MODE_1VP = 'SET_PRINCIPAL_POINT_MODE_1VP',
   SET_PRINCIPAL_POINT_MODE_2VP = 'SET_PRINCIPAL_POINT_MODE_2VP',
   SET_FIRST_VANISHING_POINT_AXIS = 'SET_FIRST_VANISHING_POINT_AXIS',
+  SET_VANISHING_POINT_AXES = 'SET_VANISHING_POINT_AXES',
   SET_SECOND_VANISHING_POINT_AXIS = 'SET_SECOND_VANISHING_POINT_AXIS',
 
   SET_ABSOLUTE_FOCAL_LENGTH_1VP = 'SET_RELATIVE_FOCAL_LENGTH_1VP',
@@ -468,6 +469,22 @@ export function setSecondVanishingPointAxis(axis: Axis): SetSecondVanishingPoint
 }
 
 //
+export interface SetVanishingPointAxes {
+  type: ActionTypes.SET_VANISHING_POINT_AXES,
+  first: Axis
+  second: Axis
+}
+
+/** Sets both vanishing point axes at once, e.g. to flip two of them (see flippedAxes) */
+export function setVanishingPointAxes(first: Axis, second: Axis): SetVanishingPointAxes {
+  return {
+    type: ActionTypes.SET_VANISHING_POINT_AXES,
+    first,
+    second
+  }
+}
+
+//
 
 export interface SetAbsoluteFocalLength1VP {
   type: ActionTypes.SET_ABSOLUTE_FOCAL_LENGTH_1VP,
@@ -799,6 +816,7 @@ export type AppAction =
   SetPrincipalPointMode2VP |
   SetFirstVanishingPointAxis |
   SetSecondVanishingPointAxis |
+  SetVanishingPointAxes |
   SetAbsoluteFocalLength1VP |
   SetReferenceDistanceAxis |
   SetReferenceDistanceUnit |
@@ -851,6 +869,7 @@ export const actionTypesTriggeringRecalculation: ActionTypes[] = [
   ActionTypes.SET_PRINCIPAL_POINT_MODE_2VP,
   ActionTypes.SET_FIRST_VANISHING_POINT_AXIS,
   ActionTypes.SET_SECOND_VANISHING_POINT_AXIS,
+  ActionTypes.SET_VANISHING_POINT_AXES,
 
   ActionTypes.SET_ABSOLUTE_FOCAL_LENGTH_1VP,
   ActionTypes.SET_PRINCIPAL_POINT,
@@ -894,6 +913,7 @@ export const actionTypesSettingNeedsSaveFlag: ActionTypes[] = [
   ActionTypes.SET_PRINCIPAL_POINT_MODE_2VP,
   ActionTypes.SET_FIRST_VANISHING_POINT_AXIS,
   ActionTypes.SET_SECOND_VANISHING_POINT_AXIS,
+  ActionTypes.SET_VANISHING_POINT_AXES,
 
   ActionTypes.SET_ABSOLUTE_FOCAL_LENGTH_1VP,
 

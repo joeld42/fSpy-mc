@@ -68,6 +68,12 @@ export function uiState(state: UIState | undefined, action: AppAction): UIState 
       return { ...state, selectedMarkerId: action.markerId }
     case ActionTypes.REMOVE_MARKER:
       return state.selectedMarkerId === action.markerId ? { ...state, selectedMarkerId: null } : state
+    // Working on the origin deselects the marker, so the 3D guide goes back
+    // to the origin (it's drawn at the selected marker, see ControlPointsPanel)
+    case ActionTypes.SET_ORIGIN:
+      return state.selectedMarkerId === null ? state : { ...state, selectedMarkerId: null }
+    case ActionTypes.SET_ORIGIN_PLACED:
+      return !action.placed || state.selectedMarkerId === null ? state : { ...state, selectedMarkerId: null }
     case ActionTypes.SET_SIDE_PANEL_VISIBILITY:
       return {
         ...state,

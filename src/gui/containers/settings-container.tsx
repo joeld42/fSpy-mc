@@ -19,7 +19,7 @@
 import * as React from 'react'
 import { connect } from 'react-redux'
 import { Dispatch } from 'redux'
-import { AppAction, setCalibrationMode, setImageOpacity, setPrincipalPointMode1VP, setPrincipalPointMode2VP, setQuadModeEnabled, setReferenceDistanceUnit, setReferenceDistance, setReferenceDistanceAxis, setCameraPreset, setCameraSensorSize, setFirstVanishingPointAxis, setSecondVanishingPointAxis, setAbsoluteFocalLength1VP, setOverlay3DGuide } from '../actions'
+import { AppAction, setCalibrationMode, setImageOpacity, setPrincipalPointMode1VP, setPrincipalPointMode2VP, setQuadModeEnabled, setReferenceDistanceUnit, setReferenceDistance, setReferenceDistanceAxis, setCameraPreset, setCameraSensorSize, setFirstVanishingPointAxis, setSecondVanishingPointAxis, setVanishingPointAxes, setAbsoluteFocalLength1VP, setOverlay3DGuide } from '../actions'
 import SettingsPanel from '../components/settings-panel/settings-panel'
 import { CalibrationMode, GlobalSettings, Overlay3DGuide } from '../types/global-settings'
 import { StoreState } from '../types/store-state'
@@ -45,6 +45,7 @@ export interface SettingsContainerProps {
   onQuadModeEnabledChange(quadModeEnabled: boolean): void
   onFirstVanishingPointAxisChange(axis: Axis): void
   onSecondVanishingPointAxisChange(axis: Axis): void
+  onVanishingPointAxesChange(first: Axis, second: Axis): void
   onAbsoluteFocalLengthChange1VP(absoluteFocalLength: number): void
   onReferenceDistanceAxisChange(axis: Axis | null): void
   onReferenceDistanceUnitChange(unit: ReferenceDistanceUnit): void
@@ -106,6 +107,9 @@ export function mapDispatchToProps(dispatch: Dispatch<AppAction>) {
     },
     onSecondVanishingPointAxisChange: (axis: Axis) => {
       dispatch(setSecondVanishingPointAxis(axis))
+    },
+    onVanishingPointAxesChange: (first: Axis, second: Axis) => {
+      dispatch(setVanishingPointAxes(first, second))
     },
     onAbsoluteFocalLengthChange1VP: (absoluteFocalLength: number) => {
       dispatch(setAbsoluteFocalLength1VP(absoluteFocalLength))
