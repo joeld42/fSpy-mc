@@ -29,6 +29,12 @@ export interface SharedFocalLengthInfo {
   source: 'preset' | 'images' | 'manual'
   /** 1-based numbers of the images it was estimated from */
   sourceImageNumbers: number[]
+  /** 1-based numbers of the source images whose lines disagree with the others */
+  disagreeingImageNumbers: number[]
+  /** The focal length's 35 mm equivalent, if known */
+  focalLength35mm: number | null
+  /** Set when the photos' EXIF focal length differs from the one their lines agree on */
+  exifNote: string | null
 }
 
 export interface CameraSelectorProps {
@@ -160,9 +166,19 @@ function renderSharedFocalLength(info: SharedFocalLengthInfo, onChange: (focalLe
   }
   return (
     <div className='camera-selector-note'>
-      Shared: {info.focalLength.toFixed(2)} mm, {info.source === 'preset'
+      Shared: {info.focalLength.toFixed(2)} mm{info.focalLength35mm !== null ? ` (${info.focalLength35mm.toFixed(1)} mm, 35 mm eq.)` : ''}, {info.source === 'preset'
         ? 'from the camera preset'
-        : `estimated from ${imageList(info.sourceImageNumbers)}`}
+        : `the median of what ${imageList(info.sourceImageNumbers)} give`}
+      {info.disagreeingImageNumbers.length > 0
+        ? (
+            <div>
+              {info.disagreeingImageNumbers.length === 1 ? 'Image ' : 'Images '}
+              {info.disagreeingImageNumbers.join(', ')} {info.disagreeingImageNumbers.length === 1 ? 'disagrees' : 'disagree'} with
+              the others: check {info.disagreeingImageNumbers.length === 1 ? 'its' : 'their'} lines.
+            </div>
+          )
+        : null}
+      {info.exifNote ? <div>{info.exifNote}</div> : null}
     </div>
   )
 }

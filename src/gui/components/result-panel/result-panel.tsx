@@ -365,6 +365,7 @@ export default class ResultPanel extends React.PureComponent<ResultPanelProps> {
             this.props.solverResult.warnings
           }
           type={BulletListType.Warnings}
+          collapsible
         />
       </div>
     )

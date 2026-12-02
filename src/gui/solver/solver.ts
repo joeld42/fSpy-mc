@@ -383,6 +383,8 @@ export default class Solver {
 
   // Radians. Beyond this, a fixed focal length clearly doesn't fit an image
   static readonly MAX_FIXED_FOCAL_LENGTH_ANGLE_ERROR = 2 * Math.PI / 180
+  /** How the warning for vanishing points that don't fit a shared focal length starts */
+  static readonly SHARED_FOCAL_LENGTH_MISFIT_WARNING = 'The vanishing point lines don\'t fit the camera\'s shared focal length'
 
   /**
    * Makes the first two columns of a rotation matrix perpendicular unit
@@ -878,8 +880,10 @@ export default class Solver {
         const degrees = (angleError * 180 / Math.PI).toFixed(1)
         result.warnings.push(fixedFocalLengthSource === 'exif'
           ? `The vanishing point lines don't quite fit the photo's EXIF focal length: the axes are ${degrees}° off perpendicular, which was evened out. ` +
-            'Check the lines. (EXIF 35 mm equivalent focal lengths are rounded to whole millimeters, which can account for a degree or two.)'
-          : `The vanishing point lines don't fit the camera's shared focal length: the axes are ${degrees}° off perpendicular, which was evened out. ` +
+            'Check the lines. If they look right, the EXIF focal length may be off, as the nominal focal lengths of phone wide angle lenses often are: ' +
+            'try the Shared focal length mode, which estimates it from the lines of all the camera\'s images. ' +
+            '(EXIF 35 mm equivalent focal lengths are also rounded to whole millimeters, which can account for a degree or two.)'
+          : `${this.SHARED_FOCAL_LENGTH_MISFIT_WARNING}: the axes are ${degrees}° off perpendicular, which was evened out. ` +
             'Check the lines, or use a per-image focal length.'
         )
       }

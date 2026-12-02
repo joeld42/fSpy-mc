@@ -27,7 +27,8 @@ import CameraSelector, { SharedFocalLengthInfo } from '../components/common/came
 import { activeCamera, imageNumbersForCamera, sharedFocalLength } from '../store/selectors'
 import { presetFocalLength } from '../store/effective-image'
 import { FocalLengthMode, CameraConfig } from '../types/camera-config'
-import { exifRelativeFocalLength } from '../solver/project-solver'
+import { exifRelativeFocalLength, sharedFocalLengthIsAgreedOn, MAX_EXIF_FOCAL_LENGTH_DIFFERENCE } from '../solver/project-solver'
+import Solver from '../solver/solver'
 import { focalLength35mmFromRelative } from '../io/exif'
 import { structurallyEqual } from '../store/structurally-equal'
 
@@ -67,16 +68,44 @@ function exifInfo(state: StoreState, camera: CameraConfig) {
   }
 }
 
+/**
+ * For a shared focal length that the camera's images' lines agree on: the
+ * 35 mm equivalent, and a note if it differs from the photos' EXIF one
+ */
+function sharedExifNote(state: StoreState, camera: CameraConfig, focalLength: number): { focalLength35mm: number | null, exifNote: string | null } {
+  const image = state.images.find(image => image.cameraId === camera.id && image.image.width && image.image.height)
+  if (!image) {
+    return { focalLength35mm: null, exifNote: null }
+  }
+  const relative = Solver.relativeFocalLength(focalLength, camera.cameraData)
+  const focalLength35mm = focalLength35mmFromRelative(relative, image.image.width!, image.image.height!)
+  const exif = exifRelativeFocalLength(image, camera)
+  if (exif === null || !sharedFocalLengthIsAgreedOn(state.cameraSolveInfo[camera.id]) ||
+      Math.abs(relative - exif) / exif <= MAX_EXIF_FOCAL_LENGTH_DIFFERENCE) {
+    return { focalLength35mm, exifNote: null }
+  }
+  const exif35mm = focalLength35mmFromRelative(exif, image.image.width!, image.image.height!)
+  return {
+    focalLength35mm,
+    exifNote: `The photos' EXIF data says ${exif35mm.toFixed(1)} mm (35 mm equivalent), ${(Math.abs(relative - exif) / exif * 100).toFixed(0)}% off ` +
+      'what their lines agree on. The EXIF value is likely the one that\'s off, as the nominal focal lengths of phone wide angle lenses ' +
+      'often are, after the camera corrects the lens distortion and crops.'
+  }
+}
+
 function mapStateToProps(state: StoreState) {
   const camera = activeCamera(state)
   let sharedInfo: SharedFocalLengthInfo | null = null
   const focalLength = sharedFocalLength(state, camera)
   if (focalLength !== null) {
     const sourceImageIds = state.cameraSolveInfo[camera.id]?.sourceImageIds ?? []
+    const disagreeingImageIds = state.cameraSolveInfo[camera.id]?.disagreeingImageIds ?? []
     sharedInfo = {
       focalLength,
+      ...(sourceImageIds.length > 0 ? sharedExifNote(state, camera, focalLength) : { focalLength35mm: null, exifNote: null }),
       source: presetFocalLength(camera) !== undefined ? 'preset' : (sourceImageIds.length > 0 ? 'images' : 'manual'),
-      sourceImageNumbers: state.images.flatMap((image, index) => sourceImageIds.includes(image.id) ? [index + 1] : [])
+      sourceImageNumbers: state.images.flatMap((image, index) => sourceImageIds.includes(image.id) ? [index + 1] : []),
+      disagreeingImageNumbers: state.images.flatMap((image, index) => disagreeingImageIds.includes(image.id) ? [index + 1] : [])
     }
   }
   return {

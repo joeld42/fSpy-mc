@@ -65,4 +65,10 @@ export interface CameraSolveInfo {
   focalLength: number
   /** The 2VP images the focal length was estimated from. Empty if it was entered manually */
   sourceImageIds: string[]
+  /**
+   * Of sourceImageIds, the images whose own estimate is far from the shared
+   * focal length while most of the others agree with it: their lines are
+   * likely off
+   */
+  disagreeingImageIds: string[]
 }

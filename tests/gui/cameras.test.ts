@@ -13,12 +13,13 @@ import { PrincipalPointMode2VP } from '../../src/gui/types/calibration-settings'
 import { CalibrationMode } from '../../src/gui/types/global-settings'
 import { ImageDocument } from '../../src/gui/types/image-document'
 import { readProjectFile } from '../../src/main/project-file-io'
-import { solveProject } from '../../src/gui/solver/project-solver'
+import { solveProject, sharedFocalLengthIsAgreedOn } from '../../src/gui/solver/project-solver'
 import { cameraSettingsFromImage, createCameraConfig } from '../../src/gui/defaults/image-document'
 import { effectiveImage } from '../../src/gui/store/selectors'
 import Solver from '../../src/gui/solver/solver'
 import Transform from '../../src/gui/solver/transform'
 import SavedState from '../../src/gui/io/saved-state'
+import { focalLength35mmFromRelative } from '../../src/gui/io/exif'
 
 beforeAll(() => {
   (globalThis as any).window = { fspy: { send: () => {} } }
@@ -113,6 +114,66 @@ describe('shared focal length solve', () => {
 
   const copy = (image: ImageDocument, id: string): ImageDocument => ({ ...structuredClone(image), id })
 
+  // image with the end of its first second vanishing point line moved to (x, y)
+  function moved(image: ImageDocument, camera: CameraConfig, x: number, y: number): ImageDocument {
+    const state: any = { images: [image], cameras: [camera], activeImageId: image.id, cameraSolveInfo: {} }
+    return rootReducer(state, adjustSecondVanishingPoint(0, 1, { x, y })).images[0]
+  }
+
+  // Four images, three identical and one, 'off', with a line moved so it gives another focal length
+  function threeAgreeOneOff() {
+    const { image, camera } = exampleImage()
+    image.calibrationSettings2VP.quadModeEnabled = false
+    const shared = { ...camera, focalLengthMode: FocalLengthMode.Shared }
+    const segment = image.controlPointsState2VP.secondVanishingPoint.lineSegments[0][1]
+    const off = moved(copy(image, 'off'), shared, segment.x + 0.02, segment.y)
+    const images = [copy(image, 'a'), copy(image, 'b'), off, copy(image, 'c')]
+    const fGood = solveProject([images[0]], [camera]).results.a.cameraParameters!.relativeFocalLength
+    const fOff = solveProject([off], [camera]).results.off.cameraParameters!.relativeFocalLength
+    return { images, camera, shared, fGood, fOff }
+  }
+
+  const relevantWarnings = (warnings: string[]) => warnings.filter(w => !/Not aligned/.test(w))
+
+  test('one image that disagrees with the rest doesn\'t move the shared focal length, and is pointed out', () => {
+    const { images, camera, shared, fGood, fOff } = threeAgreeOneOff()
+    expect(Math.abs(fGood - fOff) / fGood).toBeGreaterThan(0.05)
+
+    const { results, cameraSolveInfo } = solveProject(images, [shared])
+    const info = cameraSolveInfo[camera.id]
+    expect(Solver.relativeFocalLength(info.focalLength, camera.cameraData)).toBeCloseTo(fGood, 10)
+    expect(info.sourceImageIds).toEqual(['a', 'b', 'off', 'c'])
+    expect(info.disagreeingImageIds).toEqual(['off'])
+    for (const id of ['a', 'b', 'c']) {
+      expect(results[id].errors).toEqual([])
+      expect(relevantWarnings(results[id].warnings)).toEqual([])
+    }
+    expect(results.off.errors).toEqual([])
+    expect(results.off.cameraParameters!.relativeFocalLength).toBeCloseTo(fGood, 10)
+    const warnings = relevantWarnings(results.off.warnings)
+    expect(warnings.some(w => /This image's lines give .* 3 of the other images .* agree/.test(w))).toBe(true)
+    expect(warnings.some(w => /zoom lens|per-image/.test(w))).toBe(false)
+  })
+
+  test('when images agree with each other but not with their EXIF, the EXIF is blamed', () => {
+    const { images, camera, shared, fGood } = threeAgreeOneOff()
+    const { width, height } = images[0].image as { width: number, height: number }
+    const exifFocalLength = Math.round(focalLength35mmFromRelative(fGood, width, height) * 0.8)
+    for (const image of images) {
+      image.exif = { make: 'Phone', model: 'Phone', focalLengthIn35mmFilm: exifFocalLength, orientation: 1 }
+    }
+    // Shared: the lines are right, so no image warns about it (the camera panel notes it instead)
+    const { results, cameraSolveInfo } = solveProject(images, [shared])
+    expect(sharedFocalLengthIsAgreedOn(cameraSolveInfo[camera.id])).toBe(true)
+    for (const id of ['a', 'b', 'c']) {
+      expect(relevantWarnings(results[id].warnings)).toEqual([])
+    }
+
+    // A lone image can't tell which is off
+    const lone = solveProject([images[0]], [camera]).results.a.warnings
+    expect(lone.some(w => /Either the vanishing point lines are imprecise, or the EXIF value is off/.test(w))).toBe(true)
+  })
+
   test('per image mode matches solving the image on its own', () => {
     const { image, camera } = exampleImage()
     const { results } = solveProject([image], [camera])
@@ -135,7 +196,7 @@ describe('shared focal length solve', () => {
     }
   })
 
-  test('images that disagree get the mean focal length, a valid rotation, and a warning', () => {
+  test('two images that disagree get the median (mean) focal length, a valid rotation, and a warning', () => {
     const { image, camera } = exampleImage()
     const shared = { ...camera, focalLengthMode: FocalLengthMode.Shared }
     // Turn off rectangle mode and move one end of a second vanishing point
@@ -145,8 +206,7 @@ describe('shared focal length solve', () => {
     b.calibrationSettings2VP.quadModeEnabled = false
     a.calibrationSettings2VP.quadModeEnabled = false
     const segment = b.controlPointsState2VP.secondVanishingPoint.lineSegments[0][1]
-    const state: any = { images: [b], cameras: [shared], activeImageId: 'b', cameraSolveInfo: {} }
-    b = rootReducer(state, adjustSecondVanishingPoint(0, 1, { x: segment.x + 0.02, y: segment.y })).images[0]
+    b = moved(b, shared, segment.x + 0.02, segment.y)
 
     const fA = solveProject([a], [camera]).results.a.cameraParameters!.relativeFocalLength
     const fB = solveProject([b], [camera]).results.b.cameraParameters!.relativeFocalLength
@@ -181,6 +241,6 @@ describe('shared focal length solve', () => {
     const { image, camera } = exampleImage()
     const iphone = { ...camera, focalLengthMode: FocalLengthMode.Shared, cameraData: { ...camera.cameraData, presetId: 'iphone_6s' } }
     const { cameraSolveInfo } = solveProject([image], [iphone])
-    expect(cameraSolveInfo[camera.id]).toEqual({ focalLength: 4.15, sourceImageIds: [] })
+    expect(cameraSolveInfo[camera.id]).toEqual({ focalLength: 4.15, sourceImageIds: [], disagreeingImageIds: [] })
   })
 })

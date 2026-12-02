@@ -27,9 +27,18 @@ export enum BulletListType {
 interface BulletListProps {
   messages: string[]
   type: BulletListType
+  /** Show each message on one line, cut off, until it's clicked */
+  collapsible?: boolean
 }
 
-export default class BulletList extends React.PureComponent<BulletListProps> {
+interface BulletListState {
+  /** The messages expanded by clicking them, when collapsible */
+  expanded: string[]
+}
+
+export default class BulletList extends React.PureComponent<BulletListProps, BulletListState> {
+  state: BulletListState = { expanded: [] }
+
   render() {
     return (
       <ul style={{ margin: 0, padding: 0 }}>
@@ -39,9 +48,33 @@ export default class BulletList extends React.PureComponent<BulletListProps> {
   }
 
   private renderBullet(index: number, message: string) {
+    if (!this.props.collapsible) {
+      return (
+        <li key={index} style={{ color: Palette.disabledTextColor, display: 'flex' }}>
+          {this.renderIcon()} {message}
+        </li>
+      )
+    }
+    const expanded = this.state.expanded.includes(message)
+    const toggle = () => this.setState(state => ({
+      expanded: expanded ? state.expanded.filter(m => m !== message) : [...state.expanded, message]
+    }))
     return (
-      <li key={index} style={{ color: Palette.disabledTextColor, display: 'flex' }}>
-        {this.renderIcon()} {message}
+      <li
+        key={index}
+        style={{ color: Palette.disabledTextColor, display: 'flex', cursor: 'pointer', marginBottom: '2px' }}
+        title={expanded ? 'Click to collapse' : message}
+        onClick={toggle}
+      >
+        {this.renderIcon()}
+        <span
+          style={expanded
+            ? { flexGrow: 1, minWidth: 0 }
+            : { flexGrow: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          {message}
+        </span>
+        <span style={{ flexShrink: 0, paddingLeft: '4px', fontSize: '9px', paddingTop: '2px' }}>{expanded ? '▾' : '▸'}</span>
       </li>
     )
   }

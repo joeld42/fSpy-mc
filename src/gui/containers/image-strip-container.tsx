@@ -45,11 +45,14 @@ function stripItem(state: StoreState, image: ImageDocument): ImageStripItem {
     id: image.id,
     url: image.image.url,
     fileName: image.fileName,
+    // The badge is about whether the camera can be placed: orange only when
+    // the image isn't aligned with the others. Other warnings (e.g. about
+    // the vanishing point lines) are in the tooltip and the result panel
     status: errors.length > 0
       ? 'error'
       : !cameraParameters
           ? 'pending'
-          : (warnings.length > 0 || state.alignment.images[image.id]?.status === 'unaligned' ? 'warning' : 'solved'),
+          : (state.alignment.images[image.id]?.status === 'unaligned' ? 'warning' : 'solved'),
     statusMessage: messages.length > 0 ? messages.join('\n') : null
   }
 }

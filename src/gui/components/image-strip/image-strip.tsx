@@ -23,7 +23,7 @@ export interface ImageStripItem {
   url: string | null
   fileName: string | null
   /** 'pending' until the solver has run */
-  /** solved: green, warning: orange (e.g. not aligned with the other images), error: red */
+  /** solved: green, warning: orange (not aligned with the other images), error: red */
   status: 'solved' | 'warning' | 'error' | 'pending'
   /** Tooltip detail, e.g. the solver error */
   statusMessage: string | null
