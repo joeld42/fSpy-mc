@@ -3,10 +3,12 @@ import rootReducer from '../../src/gui/reducers/root'
 import { StoreState } from '../../src/gui/types/store-state'
 import {
   AppAction, addImage, removeImage, setActiveImage, setSolverResults,
-  adjustFirstVanishingPoint, setImageOpacity, setCalibrationMode, setOrigin, loadDefaultState
+  adjustFirstVanishingPoint, setImageOpacity, setCalibrationMode, setOrigin, loadDefaultState,
+  setFirstVanishingPointAxis, setAbsoluteFocalLength1VP
 } from '../../src/gui/actions'
 import { CalibrationMode } from '../../src/gui/types/global-settings'
-import { defaultControlPointsStateBase } from '../../src/gui/defaults/control-points-state'
+import { defaultControlPointsStateBase, defaultControlPointsState1VP, defaultControlPointsState2VP } from '../../src/gui/defaults/control-points-state'
+import { Axis } from '../../src/gui/types/calibration-settings'
 import { ImageState } from '../../src/gui/types/image-state'
 
 // The UI state reducer notifies the main process through the preload API
@@ -51,16 +53,23 @@ describe('multi-image project state', () => {
     expect(defaultControlPointsStateBase).toEqual(defaultsBefore)
   })
 
-  test('new images start as a copy of the active image\'s settings and control points', () => {
+  test('new images copy the active image\'s setup but not its control points', () => {
     let state = run(addImage(image('a'), 'a.jpg'))
+    expect(state.images[0].originIsPlaced).toBe(true)
     state = rootReducer(state, setCalibrationMode(CalibrationMode.OneVanishingPoint))
+    state = rootReducer(state, setFirstVanishingPointAxis(Axis.NegativeZ))
+    state = rootReducer(state, setAbsoluteFocalLength1VP(50))
     state = rootReducer(state, setOrigin({ x: 0.1, y: 0.2 }))
     state = rootReducer(state, addImage(image('b'), 'b.jpg'))
-    expect(state.images[1].globalSettings.calibrationMode).toBe(CalibrationMode.OneVanishingPoint)
-    expect(state.images[1].controlPointsStateBase.origin).toEqual({ x: 0.1, y: 0.2 })
-    // A copy, not shared: editing the new image leaves the template alone
-    state = rootReducer(state, setOrigin({ x: 0.5, y: 0.5 }))
-    expect(state.images[0].controlPointsStateBase.origin).toEqual({ x: 0.1, y: 0.2 })
+    const added = state.images[1]
+    expect(added.globalSettings.calibrationMode).toBe(CalibrationMode.OneVanishingPoint)
+    expect(added.calibrationSettingsBase.firstVanishingPointAxis).toBe(Axis.NegativeZ)
+    expect(added.calibrationSettings1VP.absoluteFocalLength).toBe(50)
+    expect(added.controlPointsStateBase).toEqual(defaultControlPointsStateBase)
+    expect(added.controlPointsState1VP).toEqual(defaultControlPointsState1VP)
+    expect(added.controlPointsState2VP).toEqual(defaultControlPointsState2VP)
+    expect(added.markerPositions).toEqual({})
+    expect(added.originIsPlaced).toBe(false)
   })
 
   test('view settings apply to all images', () => {

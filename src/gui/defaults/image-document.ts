@@ -157,10 +157,13 @@ export function defaultImageDocumentSlices(): ImageDocumentSlices {
 
 /**
  * Creates a document for a newly added image. If a template is given
- * (typically the image being edited), its settings and control points are
- * copied, like fSpy always did when opening a new image: images in a
- * project usually share settings, and the control points must match them
- * (e.g. rectangle mode needs a valid rectangle) for the image to solve.
+ * (typically the image being edited), only its setup is copied: the number
+ * of vanishing points, their axes, the focal length, and the view settings
+ * shared by all images. Control points (vanishing lines, origin, reference
+ * distance) and marker positions belong to one photo, so the new image gets
+ * the defaults, which are valid for any calibration mode. Its origin starts
+ * unplaced, so the other images' markers aren't predicted onto it through
+ * default lines that don't match the photo.
  */
 export function createImageDocument(
   image: ImageState,
@@ -170,18 +173,20 @@ export function createImageDocument(
 ): ImageDocument {
   const slices = defaultImageDocumentSlices()
   if (template) {
-    Object.assign(slices, structuredClone({
-      globalSettings: template.globalSettings,
-      calibrationSettingsBase: template.calibrationSettingsBase,
-      calibrationSettings1VP: template.calibrationSettings1VP,
-      calibrationSettings2VP: template.calibrationSettings2VP,
-      controlPointsStateBase: template.controlPointsStateBase,
-      controlPointsState1VP: template.controlPointsState1VP,
-      controlPointsState2VP: template.controlPointsState2VP
-    }))
+    slices.globalSettings = { ...template.globalSettings }
+    slices.calibrationSettingsBase = {
+      ...slices.calibrationSettingsBase,
+      firstVanishingPointAxis: template.calibrationSettingsBase.firstVanishingPointAxis,
+      secondVanishingPointAxis: template.calibrationSettingsBase.secondVanishingPointAxis,
+      // The project has one unit (see actionsAppliedToAllImages)
+      referenceDistanceUnit: template.calibrationSettingsBase.referenceDistanceUnit
+    }
+    slices.calibrationSettings1VP = {
+      ...slices.calibrationSettings1VP,
+      absoluteFocalLength: template.calibrationSettings1VP.absoluteFocalLength
+    }
   }
-  // Marker positions are specific to each photo, so they're never copied
-  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, originIsPlaced: true, exif: null, ...slices }
+  return { id: newImageId(), cameraId, fileName, image, markerPositions: {}, originIsPlaced: !template, exif: null, ...slices }
 }
 
 /**
